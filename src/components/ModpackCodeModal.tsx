@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useRef } from 'react';
 import { useNotification } from '../context/NotificationContext';
 import { Dialog, DialogContent, DialogTitle, DialogHeader } from './ui/dialog';
 import * as DialogPrimitive from '@radix-ui/react-dialog';
@@ -47,6 +47,8 @@ function ModpackCodeModal({
     const [modpackName, setModpackName] = useState('');
     const [loading, setLoading] = useState(false);
     const [exportedCode, setExportedCode] = useState('');
+    const [exportScanPending, setExportScanPending] = useState(false);
+    const [importNotice, setImportNotice] = useState<{ text: string; blocked: boolean } | null>(null);
     const [myCodes, setMyCodes] = useState([]);
     const [selectedTypes, setSelectedTypes] = useState({
         mods: true,
@@ -79,19 +81,40 @@ function ModpackCodeModal({
         }
     }, [isOpen, initialMode]);
 
+    // The parent reloads its content lists now and then (metadata, icons, file watcher),
+    // which hands us new arrays with the same files. Only scan again when the files
+    // themselves change, and keep the choices the player already made.
+    const contentRef = useRef({ mods, resourcePacks, shaders });
+    contentRef.current = { mods, resourcePacks, shaders };
+    const contentSignature = useMemo(() => JSON.stringify([mods, resourcePacks, shaders].map((list) => (list || [])
+        .map((item) => `${item.name || item.fileName}|${item.projectId || ''}|${item.size || ''}`)
+        .sort())), [mods, resourcePacks, shaders]);
+
+    useEffect(() => {
+        if (!isOpen) {
+            setPrepare(null);
+            setUploadChoice({});
+        }
+    }, [isOpen]);
+
     useEffect(() => {
         if (!isOpen || initialMode !== 'export' || !window.electronAPI.prepareModpackExport) return;
-        if (!mods.length && !resourcePacks.length && !shaders.length) return;
+        const lists = contentRef.current;
+        if (!lists.mods.length && !lists.resourcePacks.length && !lists.shaders.length) return;
         let cancelled = false;
         setPreparing(true);
-        window.electronAPI.prepareModpackExport({ instanceName: instanceData?.name, mods, resourcePacks, shaders })
+        window.electronAPI.prepareModpackExport({ instanceName: instanceData?.name, ...lists })
             .then((result) => {
                 if (cancelled) return;
                 if (result?.success) {
                     setPrepare(result);
-                    const choice = {};
-                    for (const file of result.unknown || []) choice[file.key] = Boolean(result.signedIn);
-                    setUploadChoice(choice);
+                    setUploadChoice((previous) => {
+                        const choice = {};
+                        for (const file of result.unknown || []) {
+                            choice[file.key] = file.key in previous ? previous[file.key] : Boolean(result.signedIn);
+                        }
+                        return choice;
+                    });
                 } else {
                     setPrepare(null);
                 }
@@ -99,7 +122,7 @@ function ModpackCodeModal({
             .catch(() => !cancelled && setPrepare(null))
             .finally(() => !cancelled && setPreparing(false));
         return () => { cancelled = true; };
-    }, [isOpen, initialMode, instanceData?.name, mods, resourcePacks, shaders]);
+    }, [isOpen, initialMode, instanceData?.name, contentSignature]);
 
     useEffect(() => {
         if (!isOpen || !window.electronAPI.onModpackExportProgress) return undefined;
@@ -250,6 +273,7 @@ function ModpackCodeModal({
 
             if (result.success) {
                 setExportedCode(result.code);
+                setExportScanPending(result.scan?.status === 'pending' || result.scan?.status === 'error');
                 addNotification(result.live
                     ? `Live code created: ${result.code}. Push updates from "My Codes".`
                     : result.uploads
@@ -275,8 +299,16 @@ function ModpackCodeModal({
         }
 
         setLoading(true);
+        setImportNotice(null);
         try {
             const result = await window.electronAPI.importModpackFromCode(code);
+
+            if (!result.success && ['scan_pending', 'scan_maintenance', 'scan_failed', 'file_blocked'].includes(result.reason)) {
+                // Eigene Dateien im Code sind auf dem Server noch nicht (oder nicht sauber)
+                // auf Viren geprueft. Die Meldung vom Server bleibt sichtbar stehen.
+                setImportNotice({ text: result.error, blocked: result.reason === 'file_blocked' });
+                return;
+            }
 
             if (result.success) {
                 addNotification(`Successfully loaded modpack: ${result.data.name}`, 'success');
@@ -332,6 +364,11 @@ function ModpackCodeModal({
                                             {exportedCode}
                                         </div>
                                     </div>
+                                    {exportScanPending && (
+                                        <div className="mb-4 rounded-xl border border-amber-500/25 bg-amber-500/10 p-3 text-left text-xs text-amber-200">
+                                            Your own files are being checked for viruses on our server. The code works for others as soon as that is done, usually within a few minutes.
+                                        </div>
+                                    )}
                                     <div className="mb-6 text-left">
                                         <div className="text-sm text-muted-foreground mb-2">Preview in the browser:</div>
                                         <div className="flex items-center gap-2 bg-muted border border-border rounded-xl p-3">
@@ -422,14 +459,14 @@ function ModpackCodeModal({
                                         </div>
                                     </div>
 
-                                    {preparing && (
+                                    {preparing && !prepare && (
                                         <div className="mb-6 flex items-center gap-2 text-xs text-muted-foreground">
                                             <div className="w-4 h-4 border-2 border-muted-foreground/30 border-t-muted-foreground rounded-full animate-spin"></div>
                                             Checking which files Modrinth and CurseForge know...
                                         </div>
                                     )}
 
-                                    {!preparing && pendingUploads.length > 0 && (
+                                    {pendingUploads.length > 0 && (
                                         <div className="mb-6 p-4 rounded-xl border border-amber-500/30 bg-amber-500/5 space-y-3">
                                             <div>
                                                 <div className="text-sm font-bold text-foreground">
@@ -437,7 +474,7 @@ function ModpackCodeModal({
                                                 </div>
                                                 <p className="text-xs text-muted-foreground mt-1">
                                                     {prepare?.signedIn
-                                                        ? 'Your friend can only get these if you upload them to your Lux cloud storage. They are deleted together with the code.'
+                                                        ? 'Your friend can only get these if you upload them to your Lux cloud storage. Every file is checked for viruses first and deleted together with the code.'
                                                         : 'Sign in with your Lux account to upload these to your cloud storage. Without an account they are left out of the code.'}
                                                 </p>
                                             </div>
@@ -612,7 +649,7 @@ function ModpackCodeModal({
                                                     </div>
                                                     {uploadsByCode.get(item.code).files.map((file) => (
                                                         <div key={`${file.kind}:${file.fileName}`} className="text-[10px] text-muted-foreground truncate max-w-[260px]" title={file.fileName}>
-                                                            {file.fileName} · {formatBytes(file.size)}
+                                                            {file.fileName} · {formatBytes(file.size)}{file.scan?.status === 'infected' ? ' · blocked by the virus check' : file.scan?.status === 'pending' ? ' · waiting for the virus check' : file.scan?.status === 'error' ? ' · virus check failed, retrying' : ''}
                                                         </div>
                                                     ))}
                                                 </div>
@@ -703,7 +740,7 @@ function ModpackCodeModal({
                                 <input
                                     type="text"
                                     value={code}
-                                    onChange={(e) => setCode(e.target.value.slice(0, 8))}
+                                    onChange={(e) => { setCode(e.target.value.slice(0, 8)); setImportNotice(null); }}
                                     placeholder="e.g. aB3xY7zP"
                                     maxLength={8}
                                     className="w-full bg-card border border-border rounded-xl p-4 text-foreground font-mono text-center text-3xl tracking-widest focus:border-primary outline-none transition-all shadow-inner"
@@ -712,6 +749,14 @@ function ModpackCodeModal({
                                 <p className="text-xs text-muted-foreground mt-3 font-bold text-center">
                                     Import mods, resource packs, shaders and settings instantly.
                                 </p>
+                                {importNotice && (
+                                    <div className={`mt-4 rounded-xl border p-3 text-xs ${importNotice.blocked
+                                        ? 'border-red-500/25 bg-red-500/10 text-red-200'
+                                        : 'border-amber-500/25 bg-amber-500/10 text-amber-200'}`}
+                                    >
+                                        {importNotice.text}
+                                    </div>
+                                )}
                             </div>
 
                             <button
