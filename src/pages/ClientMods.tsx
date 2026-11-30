@@ -9,258 +9,180 @@ import { filterInstancesForMode } from '../utils/instanceTypes';
 import { isLuxModFileName } from '../utils/luxMod';
 import { getSourceTags } from '../utils/sourceTags';
 import ProjectContextMenu from '../components/ProjectContextMenu';
+import { Button } from '../components/ui/button';
+import {
+    Search,
+    Plus,
+    Check,
+    Lock,
+    Trash2,
+    Loader2,
+    ChevronDown,
+    ChevronLeft,
+    ChevronRight,
+    Sparkles,
+    Layers,
+    Download,
+    Info,
+} from 'lucide-react';
+
+type InstalledItem = {
+    key: string;
+    projectId: string | null;
+    title: string;
+    icon?: string;
+    fileName: string;
+    instanceFiles: { instanceName: string; fileName: string }[];
+};
+
+type ProjectInfo = { title?: string; icon?: string };
+
+const PLACEHOLDER_ICON = 'https://cdn.modrinth.com/placeholder.svg';
+const compareVersionsDesc = (left: string, right: string) => right.localeCompare(left, undefined, { numeric: true, sensitivity: 'base' });
+const formatDownloads = (value: number) => {
+    if (!value) return '';
+    if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
+    if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
+    return String(value);
+};
 
 function ClientMods() {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
 
+    // search
     const [query, setQuery] = useState('');
-    const [results, setResults] = useState([]);
+    const [results, setResults] = useState<any[]>([]);
     const [loadingSearch, setLoadingSearch] = useState(false);
     const [sortMethod, setSortMethod] = useState('relevance');
     const [offset, setOffset] = useState(0);
     const [totalHits, setTotalHits] = useState(0);
     const limit = 20;
 
-    const [settingsSnapshot, setSettingsSnapshot] = useState<Record<string, any>>({});
-    const [customAutoInstallMods, setCustomAutoInstallMods] = useState<any[]>([]);
-    const [savingAutoInstall, setSavingAutoInstall] = useState(false);
-    const [projectTitles, setProjectTitles] = useState<Record<string, any>>({});
+    // the list of extra mods (saved in settings as openClientAutoInstallMods)
+    const [customAutoInstallMods, setCustomAutoInstallMods] = useState<string[]>([]);
+    const [projectInfo, setProjectInfo] = useState<Record<string, ProjectInfo>>({});
+    const [showDefaults, setShowDefaults] = useState(false);
 
-    const [clientInstances, setClientInstances] = useState<any[]>([]);
-    const [instancesByVersion, setInstancesByVersion] = useState<Record<string, any>>({});
-    const [availableVersions, setAvailableVersions] = useState<any[]>([]);
-    const [versionFilter, setVersionFilter] = useState('all');
-    const [selectedVersions, setSelectedVersions] = useState<any[]>([]);
-    const [hasInitializedVersionSelection, setHasInitializedVersionSelection] = useState(false);
+    // installed client versions and what is in them
+    const [instancesByVersion, setInstancesByVersion] = useState<Record<string, any[]>>({});
+    const [versions, setVersions] = useState<string[]>([]);
+    const [installedModsByVersion, setInstalledModsByVersion] = useState<Record<string, InstalledItem[]>>({});
+    const [loadingInstalled, setLoadingInstalled] = useState(true);
 
-    const [installedModsByVersion, setInstalledModsByVersion] = useState<Record<string, any>>({});
-    const [loadingInstalledMods, setLoadingInstalledMods] = useState(false);
-    const [removingInstalledKey, setRemovingInstalledKey] = useState('');
+    const [busy, setBusy] = useState<Record<string, boolean>>({});
+    const [onlyMenuFor, setOnlyMenuFor] = useState('');
 
-    const [busyProjectIds, setBusyProjectIds] = useState<Record<string, any>>({});
+    const setItemBusy = (key: string, value: boolean) => setBusy((prev) => {
+        const next = { ...prev };
+        if (value) next[key] = true;
+        else delete next[key];
+        return next;
+    });
 
-    const compareVersionsDesc = (left, right) => {
-        return right.localeCompare(left, undefined, { numeric: true, sensitivity: 'base' });
-    };
-
-    const setProjectBusy = (projectId, isBusy) => {
-        setBusyProjectIds((prev) => {
-            const next = { ...prev };
-            if (isBusy) {
-                next[projectId] = true;
-            } else {
-                delete next[projectId];
-            }
-            return next;
-        });
-    };
-
-    const hydrateProjectTitles = async (projectIds: any) => {
-        const ids: any[] = [...new Set((projectIds || []).filter((item: any) => typeof item === 'string' && item.trim()))];
-        const missingIds = ids.filter((projectId) => !projectTitles[projectId]);
-
-        if (missingIds.length === 0) return;
-
-        const discoveredTitles: Record<string, any> = {};
-
-        await Promise.all(missingIds.map(async (projectId) => {
+    const hydrateProjects = async (projectIds: string[]) => {
+        const missing = [...new Set(projectIds.filter(Boolean))].filter((id) => !projectInfo[id]?.title);
+        if (missing.length === 0) return;
+        const found: Record<string, ProjectInfo> = {};
+        await Promise.all(missing.map(async (projectId) => {
             try {
                 const response = await window.electronAPI.getModrinthProject(projectId);
-                if (response?.success && response.project?.title) {
-                    discoveredTitles[projectId] = response.project.title;
+                if (response?.success && response.project) {
+                    found[projectId] = { title: response.project.title, icon: response.project.icon_url };
                 }
-            } catch (error) {
+            } catch {
+                /* the id is shown instead */
             }
         }));
-
-        if (Object.keys(discoveredTitles).length > 0) {
-            setProjectTitles((prev) => ({ ...prev, ...discoveredTitles }));
-        }
+        if (Object.keys(found).length > 0) setProjectInfo((prev) => ({ ...prev, ...found }));
     };
 
     const loadSettings = async () => {
         try {
-            const settingsResponse = await window.electronAPI.getSettings();
-            if (!settingsResponse?.success) return;
-
-            const nextSettings = settingsResponse.settings || {};
-            const customIds = sanitizeClientCustomAutoInstallModIds(nextSettings.openClientAutoInstallMods || []);
-
-            setSettingsSnapshot(nextSettings);
-            setCustomAutoInstallMods(customIds);
-        } catch (error) {
+            const response = await window.electronAPI.getSettings();
+            if (!response?.success) return;
+            setCustomAutoInstallMods(sanitizeClientCustomAutoInstallModIds(response.settings?.openClientAutoInstallMods || []));
+        } catch {
             addNotification(t('client_mods.errors.load_settings', 'Could not load client settings.'), 'error');
         }
     };
 
-    const persistCustomAutoInstallMods = async (nextIds) => {
-        const sanitizedIds = sanitizeClientCustomAutoInstallModIds(nextIds);
-        setSavingAutoInstall(true);
-
+    const saveCustomList = async (nextIds: string[]) => {
+        const sanitized = sanitizeClientCustomAutoInstallModIds(nextIds);
         try {
-            const latestSettingsResponse = await window.electronAPI.getSettings();
-            const baseSettings = latestSettingsResponse?.success ? latestSettingsResponse.settings : settingsSnapshot;
-
-            if (!baseSettings || Object.keys(baseSettings).length === 0) {
-                addNotification(t('client_mods.errors.save_settings', 'Could not save client auto install settings.'), 'error');
-                return false;
-            }
-
-            const nextSettings = {
-                ...baseSettings,
-                openClientAutoInstallMods: sanitizedIds
-            };
-
-            const saveResponse = await window.electronAPI.saveSettings(nextSettings);
-            if (!saveResponse?.success) {
-                addNotification(t('client_mods.errors.save_settings', 'Could not save client auto install settings.'), 'error');
-                return false;
-            }
-
-            setSettingsSnapshot(nextSettings);
-            setCustomAutoInstallMods(sanitizedIds);
+            const latest = await window.electronAPI.getSettings();
+            if (!latest?.success || !latest.settings) throw new Error('no settings');
+            const saved = await window.electronAPI.saveSettings({ ...latest.settings, openClientAutoInstallMods: sanitized });
+            if (!saved?.success) throw new Error(saved?.error || 'save failed');
+            setCustomAutoInstallMods(sanitized);
             return true;
-        } catch (error) {
+        } catch {
             addNotification(t('client_mods.errors.save_settings', 'Could not save client auto install settings.'), 'error');
             return false;
-        } finally {
-            setSavingAutoInstall(false);
         }
     };
 
-    const loadClientInstances = async () => {
+    const loadInstalled = async () => {
+        setLoadingInstalled(true);
         try {
             const list = await window.electronAPI.getInstances();
-            const filteredInstances = filterInstancesForMode(list, 'client')
-                .sort((left, right) => {
-                    const leftVersion = String(left?.version || '');
-                    const rightVersion = String(right?.version || '');
-                    return compareVersionsDesc(leftVersion, rightVersion);
-                });
-
-            const versionMap = {};
-            filteredInstances.forEach((instance) => {
+            const map: Record<string, any[]> = {};
+            filterInstancesForMode(list, 'client').forEach((instance: any) => {
+                if (String(instance?.loader || '').toLowerCase() !== 'fabric') return;
                 const version = String(instance?.version || '').trim();
                 if (!version) return;
-                if (!versionMap[version]) versionMap[version] = [];
-                versionMap[version].push(instance);
+                (map[version] = map[version] || []).push(instance);
             });
 
-            const versions = Object.keys(versionMap).sort(compareVersionsDesc);
-
-            setClientInstances(filteredInstances);
-            setInstancesByVersion(versionMap);
-            setAvailableVersions(versions);
-            setSelectedVersions((prev) => {
-                if (!hasInitializedVersionSelection) {
-                    return versions;
-                }
-                return prev.filter((version) => versions.includes(version));
-            });
-            if (!hasInitializedVersionSelection) {
-                setHasInitializedVersionSelection(true);
-            }
-
-            if (versionFilter !== 'all' && !versions.includes(versionFilter)) {
-                setVersionFilter('all');
-            }
-
-            return versionMap;
-        } catch (error) {
-            addNotification(t('client_mods.errors.load_instances', 'Could not load client versions.'), 'error');
-            setClientInstances([]);
-            setInstancesByVersion({});
-            setAvailableVersions([]);
-            setSelectedVersions([]);
-            return {};
-        }
-    };
-
-    const loadInstalledMods = async (versionMapOverride?: any) => {
-        const versionMap = versionMapOverride || instancesByVersion;
-        setLoadingInstalledMods(true);
-
-        try {
-            const nextInstalledMap = {};
-
-            for (const version of Object.keys(versionMap)) {
-                const versionInstances = versionMap[version] || [];
-                const modsMap = new Map();
-
-                for (const versionInstance of versionInstances) {
-                    const modsResponse = await window.electronAPI.getMods(versionInstance.name);
-                    if (!modsResponse?.success || !Array.isArray(modsResponse.mods)) {
-                        continue;
-                    }
-
-                    modsResponse.mods.forEach((mod) => {
-                        const modKey = mod.projectId ? `project:${mod.projectId}` : `file:${mod.name}`;
-                        const existing = modsMap.get(modKey);
-
+            const nextInstalled: Record<string, InstalledItem[]> = {};
+            for (const version of Object.keys(map)) {
+                const items = new Map<string, InstalledItem>();
+                for (const instance of map[version]) {
+                    const response = await window.electronAPI.getMods(instance.name);
+                    if (!response?.success || !Array.isArray(response.mods)) continue;
+                    response.mods.forEach((mod: any) => {
+                        const key = mod.projectId ? `project:${mod.projectId}` : `file:${mod.name}`;
+                        const existing = items.get(key);
+                        const fileRef = { instanceName: instance.name, fileName: mod.name };
                         if (existing) {
-                            existing.instanceFiles.push({
-                                instanceName: versionInstance.name,
-                                fileName: mod.name
-                            });
-                            if (!existing.title && mod.title) {
-                                existing.title = mod.title;
-                            }
+                            existing.instanceFiles.push(fileRef);
                             return;
                         }
-
-                        modsMap.set(modKey, {
-                            key: modKey,
+                        items.set(key, {
+                            key,
                             projectId: mod.projectId || null,
-                            title: mod.title || mod.name,
+                            title: mod.title || String(mod.name || '').replace(/\.jar(\.disabled)?$/i, ''),
+                            icon: mod.icon,
                             fileName: mod.name,
-                            instanceFiles: [{
-                                instanceName: versionInstance.name,
-                                fileName: mod.name
-                            }]
+                            instanceFiles: [fileRef]
                         });
                     });
                 }
-
-                nextInstalledMap[version] = {
-                    items: Array.from(modsMap.values()).sort((left, right) => {
-                        const leftTitle = left.title || left.fileName || '';
-                        const rightTitle = right.title || right.fileName || '';
-                        return leftTitle.localeCompare(rightTitle);
-                    })
-                };
+                nextInstalled[version] = [...items.values()];
             }
 
-            setInstalledModsByVersion(nextInstalledMap);
-        } catch (error) {
+            setInstancesByVersion(map);
+            setVersions(Object.keys(map).sort(compareVersionsDesc));
+            setInstalledModsByVersion(nextInstalled);
+            return { map, nextInstalled };
+        } catch {
             addNotification(t('client_mods.errors.load_installed', 'Could not load installed client mods.'), 'error');
+            return null;
         } finally {
-            setLoadingInstalledMods(false);
+            setLoadingInstalled(false);
         }
-    };
-
-    const refreshClientData = async () => {
-        const versionMap = await loadClientInstances();
-        await loadInstalledMods(versionMap);
     };
 
     const executeSearch = async (targetOffset = offset) => {
         setLoadingSearch(true);
-
         try {
-            const facets = [['categories:fabric']];
-            if (versionFilter !== 'all') {
-                facets.push([`versions:${versionFilter}`]);
-            }
-
-            const response = await window.electronAPI.searchModrinth(query, facets, {
+            const response = await window.electronAPI.searchModrinth(query, [['categories:fabric']], {
                 offset: targetOffset,
                 limit,
                 index: sortMethod,
                 projectType: 'mod',
                 includeCurseforge: true
             });
-
             if (response?.success) {
                 setResults(response.results || []);
                 setTotalHits(response.total_hits || 0);
@@ -269,7 +191,7 @@ function ClientMods() {
                 setTotalHits(0);
                 addNotification(t('client_mods.errors.search', 'Search failed.'), 'error');
             }
-        } catch (error) {
+        } catch {
             setResults([]);
             setTotalHits(0);
             addNotification(t('client_mods.errors.search', 'Search failed.'), 'error');
@@ -278,564 +200,472 @@ function ClientMods() {
         }
     };
 
-    const installProjectForVersions = async ({ projectId, projectTitle, targetVersions, fallbackCurseForgeProjectId = null }) => {
-        let installedCount = 0;
-        let skippedCount = 0;
-        let incompatibleCount = 0;
-        let failedCount = 0;
+    // Puts one mod into every client instance of the given versions; versions it does not exist for are skipped.
+    const installIntoVersions = async (projectId: string, title: string, targetVersions: string[], fallbackCurseForgeProjectId: string | null = null) => {
+        let installed = 0;
+        const missing: string[] = [];
+        let failed = 0;
 
         for (const version of targetVersions) {
-            const versionInstances = instancesByVersion[version] || [];
-            if (versionInstances.length === 0) {
-                skippedCount += 1;
-                continue;
-            }
-
-            const existingVersionEntry = installedModsByVersion[version]?.items?.find((item) => item.projectId === projectId);
-            const installedInstanceNames = new Set((existingVersionEntry?.instanceFiles || []).map((file) => file.instanceName));
-            const pendingInstances = versionInstances.filter((instance) => !installedInstanceNames.has(instance.name));
-
-            if (pendingInstances.length === 0) {
-                skippedCount += 1;
-                continue;
-            }
+            const already = new Set((installedModsByVersion[version] || [])
+                .find((item) => item.projectId === projectId)?.instanceFiles.map((file) => file.instanceName) || []);
+            const pending = (instancesByVersion[version] || []).filter((instance) => !already.has(instance.name));
+            if (pending.length === 0) continue;
 
             const versionsResponse = await window.electronAPI.getModVersions(projectId, ['fabric'], [version], fallbackCurseForgeProjectId);
-            if (!versionsResponse?.success || !Array.isArray(versionsResponse.versions) || versionsResponse.versions.length === 0) {
-                incompatibleCount += 1;
-                continue;
-            }
-
-            const targetVersion = versionsResponse.versions[0];
-            const file = targetVersion.files?.find((entry) => entry.primary) || targetVersion.files?.[0];
+            const target = versionsResponse?.success && Array.isArray(versionsResponse.versions) ? versionsResponse.versions[0] : null;
+            const file = target?.files?.find((entry: any) => entry.primary) || target?.files?.[0];
             if (!file) {
-                incompatibleCount += 1;
+                missing.push(version);
                 continue;
             }
 
-            for (const instance of pendingInstances) {
-                const installProjectId = targetVersion.project_id || projectId;
-                const installResponse = await window.electronAPI.installMod({
+            for (const instance of pending) {
+                const response = await window.electronAPI.installMod({
                     instanceName: instance.name,
-                    projectId: installProjectId,
+                    projectId: target.project_id || projectId,
                     fallbackCurseForgeProjectId,
-                    versionId: targetVersion.id,
+                    versionId: target.id,
                     filename: file.filename,
                     url: file.url,
                     projectType: 'mod'
                 });
-
-                if (installResponse?.success) {
-                    installedCount += 1;
-                } else {
-                    failedCount += 1;
-                }
+                if (response?.success) installed += 1;
+                else failed += 1;
             }
         }
 
-        if (installedCount > 0) {
-            addNotification(
-                t('client_mods.install_summary', 'Installed {{count}} time(s): {{title}}', { count: installedCount, title: projectTitle }),
-                'success'
-            );
-        } else if (failedCount === 0) {
-            addNotification(
-                t('client_mods.install_none', 'Nothing to install for {{title}}.', { title: projectTitle }),
-                'info'
-            );
+        if (missing.length > 0) {
+            addNotification(t('client_mods.not_for_versions', '{{title}} does not exist for {{versions}}, skipped there.', { title, versions: missing.join(', ') }), 'warning');
         }
-
-        if (incompatibleCount > 0) {
-            addNotification(
-                t('client_mods.incompatible_versions', 'No compatible build found for {{count}} selected version(s).', { count: incompatibleCount }),
-                'warning'
-            );
+        if (failed > 0) {
+            addNotification(t('client_mods.install_failed_count', '{{count}} installation(s) failed.', { count: failed }), 'error');
         }
-
-        if (failedCount > 0) {
-            addNotification(
-                t('client_mods.install_failed_count', '{{count}} installation(s) failed.', { count: failedCount }),
-                'error'
-            );
-        }
-
-        return { installedCount, skippedCount, incompatibleCount, failedCount };
+        return { installed, missing, failed };
     };
 
-    const handleAddToSelectedVersions = async (project) => {
+    const handleAdd = async (project: any) => {
         const projectId = project.project_id;
         if (!projectId) return;
-
-        if (selectedVersions.length === 0) {
-            addNotification(t('client_mods.select_version_first', 'Please select at least one version first.'), 'error');
-            return;
-        }
-
-        setProjectBusy(projectId, true);
+        const title = project.title || project.slug || projectId;
+        setItemBusy(projectId, true);
         try {
-            await installProjectForVersions({
-                projectId,
-                projectTitle: project.title || project.slug || projectId,
-                targetVersions: selectedVersions,
-                fallbackCurseForgeProjectId: project.curseforge_project_id || null
-            });
-            await loadInstalledMods();
-        } catch (error) {
+            if (!customAutoInstallMods.includes(projectId) && !DEFAULT_OPEN_CLIENT_MOD_IDS.includes(projectId)) {
+                const saved = await saveCustomList([...customAutoInstallMods, projectId]);
+                if (!saved) return;
+            }
+            setProjectInfo((prev) => ({ ...prev, [projectId]: { title, icon: project.icon_url } }));
+            await installIntoVersions(projectId, title, versions, project.curseforge_project_id || null);
+            await loadInstalled();
+            addNotification(t('client_mods.added', '{{title}} is now part of your client.', { title }), 'success');
+        } catch {
             addNotification(t('client_mods.errors.install', 'Installation failed.'), 'error');
         } finally {
-            setProjectBusy(projectId, false);
+            setItemBusy(projectId, false);
         }
     };
 
-    const handleAutoInstall = async (project) => {
+    const handleAddOnly = async (project: any, version: string) => {
         const projectId = project.project_id;
         if (!projectId) return;
-
-        setProjectBusy(projectId, true);
+        const title = project.title || project.slug || projectId;
+        setOnlyMenuFor('');
+        setItemBusy(projectId, true);
         try {
-            const isDefault = DEFAULT_OPEN_CLIENT_MOD_IDS.includes(projectId);
-            const existsInCustomList = customAutoInstallMods.includes(projectId);
-
-            if (!isDefault && !existsInCustomList) {
-                const persisted = await persistCustomAutoInstallMods([...customAutoInstallMods, projectId]);
-                if (!persisted) {
-                    return;
-                }
+            const result = await installIntoVersions(projectId, title, [version], project.curseforge_project_id || null);
+            await loadInstalled();
+            if (result.installed > 0) {
+                addNotification(t('client_mods.added_only', '{{title}} added to {{version}} only.', { title, version }), 'success');
             }
-
-            setProjectTitles((prev) => ({ ...prev, [projectId]: project.title || prev[projectId] || projectId }));
-
-            await installProjectForVersions({
-                projectId,
-                projectTitle: project.title || project.slug || projectId,
-                targetVersions: availableVersions,
-                fallbackCurseForgeProjectId: project.curseforge_project_id || null
-            });
-
-            await loadInstalledMods();
-            addNotification(t('client_mods.auto_install_saved', 'Auto install enabled for this mod.'), 'success');
-        } catch (error) {
-            addNotification(t('client_mods.errors.auto_install', 'Could not enable auto install.'), 'error');
         } finally {
-            setProjectBusy(projectId, false);
+            setItemBusy(projectId, false);
         }
     };
 
-    const handleRemoveAutoInstall = async (projectId) => {
-        if (DEFAULT_OPEN_CLIENT_MOD_IDS.includes(projectId)) {
-            addNotification(t('client_mods.default_locked', 'Default automatic mods are protected.'), 'warning');
-            return;
+    const deleteFiles = async (files: { instanceName: string; fileName: string }[]) => {
+        let failed = 0;
+        for (const file of files) {
+            const response = await window.electronAPI.deleteMod(file.instanceName, file.fileName, 'mod');
+            if (!response?.success) failed += 1;
         }
-
-        const nextList = customAutoInstallMods.filter((item) => item !== projectId);
-        const persisted = await persistCustomAutoInstallMods(nextList);
-        if (!persisted) return;
-
-        addNotification(t('client_mods.auto_install_removed', 'Removed from client auto install list.'), 'success');
+        return failed;
     };
 
-    const isLuxModItem = (modItem) => Boolean(
-        isLuxModFileName(modItem?.fileName)
-        || (Array.isArray(modItem?.instanceFiles) && modItem.instanceFiles.some((fileRef) => isLuxModFileName(fileRef?.fileName)))
-    );
-
-    const handleRemoveInstalledMod = async (version, modItem) => {
-        const targetKey = `${version}:${modItem.key}`;
-
-        if ((modItem.projectId && DEFAULT_OPEN_CLIENT_MOD_IDS.includes(modItem.projectId)) || isLuxModItem(modItem)) {
-            addNotification(t('client_mods.default_locked', 'Default automatic mods are protected.'), 'warning');
-            return;
-        }
-
-        setRemovingInstalledKey(targetKey);
+    // Removing an extra mod takes it off the list and out of every client version.
+    const handleRemoveExtra = async (projectId: string) => {
+        setItemBusy(projectId, true);
         try {
-            let removedCount = 0;
-            let failedCount = 0;
-
-            for (const fileRef of modItem.instanceFiles) {
-                const removeResponse = await window.electronAPI.deleteMod(fileRef.instanceName, fileRef.fileName, 'mod');
-                if (removeResponse?.success) {
-                    removedCount += 1;
-                } else {
-                    failedCount += 1;
-                }
-            }
-
-            if (removedCount > 0) {
-                addNotification(
-                    t('client_mods.removed_instances', 'Removed from {{count}} client instance(s).', { count: removedCount }),
-                    failedCount > 0 ? 'warning' : 'success'
-                );
-            } else {
-                addNotification(t('client_mods.errors.remove_installed', 'Could not remove this mod.'), 'error');
-            }
-
-            await loadInstalledMods();
-        } catch (error) {
-            addNotification(t('client_mods.errors.remove_installed', 'Could not remove this mod.'), 'error');
+            const saved = await saveCustomList(customAutoInstallMods.filter((id) => id !== projectId));
+            if (!saved) return;
+            const files = Object.values(installedModsByVersion)
+                .flatMap((items) => items.filter((item) => item.projectId === projectId))
+                .flatMap((item) => item.instanceFiles);
+            const failed = await deleteFiles(files);
+            await loadInstalled();
+            addNotification(
+                failed > 0
+                    ? t('client_mods.errors.remove_installed', 'Could not remove this mod.')
+                    : t('client_mods.removed', 'Removed from your client.'),
+                failed > 0 ? 'warning' : 'success'
+            );
         } finally {
-            setRemovingInstalledKey('');
+            setItemBusy(projectId, false);
         }
     };
 
-    const handleSearchSubmit = async (event) => {
-        event.preventDefault();
-
-        if (offset !== 0) {
-            setOffset(0);
+    const handleRemoveSingle = async (entry: { key: string; files: { instanceName: string; fileName: string }[] }) => {
+        setItemBusy(entry.key, true);
+        try {
+            const failed = await deleteFiles(entry.files);
+            await loadInstalled();
+            if (failed > 0) addNotification(t('client_mods.errors.remove_installed', 'Could not remove this mod.'), 'warning');
+        } finally {
+            setItemBusy(entry.key, false);
         }
-        await executeSearch(0);
     };
-
-    const toggleSelectedVersion = (version) => {
-        setSelectedVersions((prev) => {
-            if (prev.includes(version)) {
-                return prev.filter((item) => item !== version);
-            }
-            return [...prev, version].sort(compareVersionsDesc);
-        });
-    };
-
-    const displayVersions = useMemo(() => {
-        if (versionFilter === 'all') return availableVersions;
-        return availableVersions.filter((version) => version === versionFilter);
-    }, [availableVersions, versionFilter]);
-
-    const installedProjectIds = useMemo(() => {
-        const ids = [];
-        Object.values(installedModsByVersion || {}).forEach((versionEntry: any) => {
-            (versionEntry?.items || []).forEach((item: any) => {
-                if (item?.projectId) {
-                    ids.push(item.projectId);
-                }
-            });
-        });
-        return [...new Set(ids)];
-    }, [installedModsByVersion]);
 
     useEffect(() => {
-        const initialize = async () => {
-            await Promise.all([
-                refreshClientData(),
-                loadSettings()
-            ]);
-        };
-
-        initialize();
+        void loadSettings();
+        void loadInstalled();
     }, []);
 
     useEffect(() => {
-        executeSearch(offset);
-    }, [offset, sortMethod, versionFilter]);
+        void executeSearch(offset);
+    }, [offset, sortMethod]);
 
     useEffect(() => {
-        const idsToHydrate = [...DEFAULT_OPEN_CLIENT_MOD_IDS, ...customAutoInstallMods];
-        hydrateProjectTitles(idsToHydrate);
+        void hydrateProjects([...DEFAULT_OPEN_CLIENT_MOD_IDS, ...customAutoInstallMods]);
     }, [customAutoInstallMods]);
 
     useEffect(() => {
-        if (installedProjectIds.length === 0) return;
-        hydrateProjectTitles(installedProjectIds);
-    }, [installedProjectIds]);
+        if (!onlyMenuFor) return undefined;
+        const close = () => setOnlyMenuFor('');
+        window.addEventListener('click', close);
+        return () => window.removeEventListener('click', close);
+    }, [onlyMenuFor]);
+
+    // Which versions a project is installed in.
+    const versionsWith = (projectId: string) => versions.filter((version) => (installedModsByVersion[version] || []).some((item) => item.projectId === projectId));
+
+    const iconFor = (projectId: string) => {
+        if (projectInfo[projectId]?.icon) return projectInfo[projectId].icon;
+        for (const version of versions) {
+            const found = (installedModsByVersion[version] || []).find((item) => item.projectId === projectId && item.icon);
+            if (found) return found.icon;
+        }
+        return PLACEHOLDER_ICON;
+    };
+
+    // Mods that sit in only some versions and are neither Lux, a standard mod nor on the extra list.
+    const singleVersionMods = useMemo(() => {
+        const map = new Map<string, { key: string; title: string; icon?: string; versions: string[]; files: { instanceName: string; fileName: string }[] }>();
+        for (const version of versions) {
+            for (const item of installedModsByVersion[version] || []) {
+                if (isLuxModFileName(item.fileName)) continue;
+                if (item.projectId && (DEFAULT_OPEN_CLIENT_MOD_IDS.includes(item.projectId) || customAutoInstallMods.includes(item.projectId))) continue;
+                const entry = map.get(item.key) || { key: item.key, title: item.title, icon: item.icon, versions: [], files: [] };
+                entry.versions.push(version);
+                entry.files.push(...item.instanceFiles);
+                map.set(item.key, entry);
+            }
+        }
+        return [...map.values()].sort((left, right) => left.title.localeCompare(right.title));
+    }, [versions, installedModsByVersion, customAutoInstallMods]);
 
     const maxPage = Math.max(1, Math.ceil(totalHits / limit));
     const currentPage = Math.floor(offset / limit) + 1;
 
-    return (
-        <div className="h-full p-8 flex flex-col overflow-hidden">
-            <div className="mb-6">
-                <h1 className="text-3xl font-bold text-foreground">{t('client_mods.title', 'Client Mods')}</h1>
-                <p className="text-sm text-muted-foreground mt-1">{t('client_mods.desc', 'Search Fabric mods, install them to selected client versions, and manage client auto install.')}</p>
-            </div>
-
-            <div className="bg-card border border-border rounded-xl p-4 mb-4">
-                <form onSubmit={handleSearchSubmit} className="flex flex-wrap gap-3 items-center">
-                    <input
-                        type="text"
-                        value={query}
-                        onChange={(event) => setQuery(event.target.value)}
-                        placeholder={t('client_mods.search_placeholder', 'Search Fabric mods...')}
-                        className="flex-1 min-w-[220px] bg-muted border border-border rounded-xl px-4 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/60"
-                    />
-
-                    <select
-                        value={versionFilter}
-                        onChange={(event) => {
-                            setVersionFilter(event.target.value);
-                            setOffset(0);
-                        }}
-                        className="bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/60"
-                    >
-                        <option value="all">{t('client_mods.all_versions', 'All Versions')}</option>
-                        {availableVersions.map((version) => (
-                            <option key={version} value={version}>{version}</option>
-                        ))}
-                    </select>
-
-                    <select
-                        value={sortMethod}
-                        onChange={(event) => {
-                            setSortMethod(event.target.value);
-                            setOffset(0);
-                        }}
-                        className="bg-muted border border-border rounded-xl px-3 py-2.5 text-sm text-foreground focus:outline-none focus:border-primary/60"
-                    >
-                        <option value="relevance">{t('search.relevance', 'Relevance')}</option>
-                        <option value="downloads">{t('search.downloads', 'Downloads')}</option>
-                        <option value="newest">{t('search.newest', 'Newest')}</option>
-                        <option value="updated">{t('search.updated', 'Updated')}</option>
-                    </select>
-
-                    <button
-                        type="submit"
-                        className="px-5 py-2.5 bg-primary text-black rounded-xl text-sm font-bold hover:opacity-90 transition"
-                    >
-                        {t('search.search_btn', 'Search')}
-                    </button>
-                </form>
-
-                <div className="mt-4 flex flex-wrap items-center gap-2">
-                    <span className="text-xs uppercase tracking-widest text-muted-foreground font-bold">{t('client_mods.selected_versions', 'Selected Versions')}</span>
-                    <button
-                        onClick={() => setSelectedVersions(availableVersions)}
-                        type="button"
-                        className="px-2 py-1 text-[11px] rounded-md bg-muted hover:bg-accent text-foreground border border-border"
-                    >
-                        {t('client_mods.select_all', 'Select all')}
-                    </button>
-                    <button
-                        onClick={() => setSelectedVersions([])}
-                        type="button"
-                        className="px-2 py-1 text-[11px] rounded-md bg-muted hover:bg-accent text-foreground border border-border"
-                    >
-                        {t('client_mods.clear_all', 'Clear')}
-                    </button>
-
-                    {availableVersions.map((version) => {
-                        const active = selectedVersions.includes(version);
-                        return (
-                            <button
-                                key={version}
-                                onClick={() => toggleSelectedVersion(version)}
-                                type="button"
-                                className={`px-2.5 py-1.5 rounded-lg text-xs font-semibold border transition-colors ${active ? 'bg-primary/20 text-primary border-primary/40' : 'bg-muted text-foreground border-border hover:bg-accent'}`}
-                            >
-                                {version}
-                            </button>
-                        );
-                    })}
-
-                    {availableVersions.length === 0 && (
-                        <span className="text-xs text-muted-foreground">{t('client_mods.no_versions', 'No client versions found yet.')}</span>
-                    )}
-                </div>
-            </div>
-
-            <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-2 gap-4">
-                <div className="bg-card border border-border rounded-xl p-4 flex flex-col min-h-0">
-                    <div className="flex items-center justify-between mb-3">
-                        <h2 className="text-lg font-bold text-foreground">{t('client_mods.search_results', 'Search Results')}</h2>
-                        <span className="text-xs text-muted-foreground">{t('search.found_results', { count: totalHits, type: t('instance_details.content.mods', 'Mods') })}</span>
-                    </div>
-
-                    <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-3 pr-1">
-                        {loadingSearch ? (
-                            <div className="h-full flex items-center justify-center">
-                                <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
-                            </div>
-                        ) : results.length === 0 ? (
-                            <div className="h-full flex items-center justify-center text-sm text-muted-foreground">
-                                {t('client_mods.no_results', 'No mods found.')}
-                            </div>
-                        ) : (
-                            results.map((result) => {
-                                const projectId = result.project_id;
-                                const isBusy = Boolean(projectId && busyProjectIds[projectId]);
-
-                                return (
-                                    <ProjectContextMenu key={projectId || result.slug} project={result}>
-                                    <div className="p-3 rounded-xl border border-border bg-muted">
-                                        <div className="flex items-center gap-3 mb-3">
-                                            <img
-                                                src={result.icon_url || 'https://cdn.modrinth.com/placeholder.svg'}
-                                                alt=""
-                                                className="w-10 h-10 rounded-lg bg-muted object-cover"
-                                            />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="font-bold text-foreground truncate">{result.title}</div>
-                                                <div className="text-xs text-muted-foreground line-clamp-1">{result.description}</div>
-                                                <div className="flex flex-wrap gap-1 mt-1">
-                                                    {getSourceTags(result.source, result.sources).map((sourceTag) => (
-                                                        <span key={`${projectId || result.slug}-${sourceTag}`} className="text-[10px] text-muted-foreground uppercase tracking-wide">
-                                                            {sourceTag}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-2 gap-2">
-                                            <button
-                                                type="button"
-                                                disabled={isBusy || !projectId || selectedVersions.length === 0}
-                                                onClick={() => handleAddToSelectedVersions(result)}
-                                                className="px-3 py-2 rounded-lg text-sm font-bold bg-muted hover:bg-accent text-foreground disabled:opacity-50 disabled:cursor-not-allowed"
-                                            >
-                                                {isBusy ? t('common.loading', 'Loading...') : t('client_mods.add_to_version', 'Add to Version')}
-                                            </button>
-                                            <button
-                                                type="button"
-                                                disabled={isBusy || !projectId}
-                                                onClick={() => handleAutoInstall(result)}
-                                                className="px-3 py-2 rounded-lg text-sm font-bold bg-primary text-black hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed"
-                                            >
-                                                {isBusy ? t('common.loading', 'Loading...') : t('client_mods.auto_install', 'Auto Install')}
-                                            </button>
-                                        </div>
-                                    </div>
-                                    </ProjectContextMenu>
-                                );
-                            })
-                        )}
-                    </div>
-
-                    <div className="mt-3 pt-3 border-t border-border flex items-center justify-between">
-                        <button
-                            type="button"
-                            onClick={() => setOffset((prev) => Math.max(0, prev - limit))}
-                            disabled={offset === 0 || loadingSearch}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-muted hover:bg-accent disabled:opacity-40"
+    const renderVersionChips = (projectId: string) => {
+        if (versions.length === 0) {
+            return <span className="text-xs text-muted-foreground">{t('client_mods.comes_with_install', 'Gets installed with your first version')}</span>;
+        }
+        const inside = versionsWith(projectId);
+        return (
+            <div className="flex flex-wrap gap-1">
+                {versions.map((version) => {
+                    const has = inside.includes(version);
+                    return (
+                        <span
+                            key={version}
+                            title={has ? t('client_mods.in_version', 'Installed in {{version}}', { version }) : t('client_mods.not_in_version', 'Not available for {{version}}', { version })}
+                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${has ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground line-through'}`}
                         >
-                            {t('instance_details.search.previous', 'Previous')}
-                        </button>
-
-                        <span className="text-xs text-muted-foreground font-semibold">
-                            {currentPage} / {maxPage}
+                            {has && <Check className="h-2.5 w-2.5" />}
+                            {version}
                         </span>
+                    );
+                })}
+            </div>
+        );
+    };
 
-                        <button
-                            type="button"
-                            onClick={() => setOffset((prev) => prev + limit)}
-                            disabled={offset + limit >= totalHits || loadingSearch}
-                            className="px-3 py-1.5 rounded-lg text-xs font-bold bg-muted hover:bg-accent disabled:opacity-40"
-                        >
-                            {t('instance_details.search.next', 'Next')}
-                        </button>
-                    </div>
+    const sectionTitle = (icon: React.ReactNode, title: string, hint?: string) => (
+        <div className="mb-2">
+            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
+                {icon} {title}
+            </div>
+            {hint && <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>}
+        </div>
+    );
+
+    return (
+        <div className="h-full overflow-y-auto custom-scrollbar">
+            <div className="px-8 pt-10 pb-10 max-w-7xl mx-auto">
+                {/* headline + how it works */}
+                <div className="text-xs font-bold uppercase tracking-[0.25em] text-primary">Lux Client</div>
+                <h1 className="mt-3 text-5xl font-black tracking-tight text-foreground">{t('client_mods.headline', 'Mods for your client')}</h1>
+                <p className="mt-3 text-base text-muted-foreground max-w-2xl">
+                    {t('client_mods.subline', 'Choose extra mods that should always be there when you play Lux Client.')}
+                </p>
+
+                <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-3">
+                    {[
+                        { n: 1, icon: <Search className="h-5 w-5" />, title: t('client_mods.step1_title', 'Find a mod'), text: t('client_mods.step1_text', 'Search on the right, e.g. "Zoom" or "Minimap".') },
+                        { n: 2, icon: <Plus className="h-5 w-5" />, title: t('client_mods.step2_title', 'Click Add'), text: t('client_mods.step2_text', 'It goes into all your client versions at once.') },
+                        { n: 3, icon: <Sparkles className="h-5 w-5" />, title: t('client_mods.step3_title', 'Just play'), text: t('client_mods.step3_text', 'New versions get it automatically. Versions the mod does not exist for are skipped.') },
+                    ].map((step) => (
+                        <div key={step.n} className="flex gap-3 rounded-xl border border-border bg-card/50 p-4">
+                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">{step.icon}</div>
+                            <div>
+                                <div className="text-sm font-bold text-foreground">{step.n}. {step.title}</div>
+                                <div className="text-xs text-muted-foreground mt-0.5">{step.text}</div>
+                            </div>
+                        </div>
+                    ))}
                 </div>
 
-                <div className="grid grid-rows-2 gap-4 min-h-0">
-                    <div className="bg-card border border-border rounded-xl p-4 min-h-0 overflow-hidden flex flex-col">
-                        <h2 className="text-lg font-bold text-foreground mb-3">{t('client_mods.auto_install_list', 'Client Auto Install')}</h2>
+                <div className="mt-8 grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 items-start">
+                    {/* what is in the client */}
+                    <section className="rounded-2xl border border-border bg-card/40 p-5">
+                        <h2 className="text-xl font-extrabold text-foreground">{t('client_mods.your_client', 'In your client')}</h2>
+                        <p className="text-xs text-muted-foreground mt-1">
+                            {versions.length > 0
+                                ? t('client_mods.installed_versions', 'Installed versions: {{versions}}', { versions: versions.join(', ') })
+                                : t('client_mods.no_versions_yet', 'No version installed yet. Everything here gets installed with your first one.')}
+                        </p>
 
-                        <div className="text-xs uppercase tracking-widest text-muted-foreground font-bold mb-2">
-                            {t('client_mods.default_mods', 'Default (protected)')}
-                        </div>
-                        <div className="space-y-2 mb-4">
-                            <div className="flex items-center justify-between bg-muted border border-border rounded-lg px-3 py-2">
-                                <span className="text-sm text-foreground truncate">Lux Client</span>
-                                <span className="text-[10px] px-2 py-1 rounded bg-muted text-muted-foreground border border-border">{t('client_mods.locked', 'Locked')}</span>
-                            </div>
-                            {DEFAULT_OPEN_CLIENT_MOD_IDS.map((projectId) => (
-                                <div key={projectId} className="flex items-center justify-between bg-muted border border-border rounded-lg px-3 py-2">
-                                    <span className="text-sm text-foreground truncate">{projectTitles[projectId] || t('client_mods.loading_project_name', 'Loading mod name...')}</span>
-                                    <span className="text-[10px] px-2 py-1 rounded bg-muted text-muted-foreground border border-border">{t('client_mods.locked', 'Locked')}</span>
+                        {/* always included */}
+                        <div className="mt-5">
+                            {sectionTitle(<Lock className="h-3.5 w-3.5" />, t('client_mods.always_title', 'Always included'))}
+                            <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5">
+                                <img src="./icon.png" alt="" className="h-9 w-9 rounded-lg object-contain" />
+                                <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-bold text-foreground">Lux Client</div>
+                                    <div className="text-xs text-muted-foreground">{t('client_mods.lux_desc', 'Cosmetics, menu and features. Cannot be removed.')}</div>
                                 </div>
-                            ))}
-                        </div>
-
-                        <div className="text-xs uppercase tracking-widest text-muted-foreground font-bold mb-2">
-                            {t('client_mods.custom_mods', 'Custom Auto Install')}
-                        </div>
-                        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-2 pr-1">
-                            {customAutoInstallMods.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">{t('client_mods.no_custom_mods', 'No custom auto install mods yet.')}</div>
-                            ) : (
-                                customAutoInstallMods.map((projectId) => (
-                                    <div key={projectId} className="flex items-center justify-between bg-muted border border-border rounded-lg px-3 py-2 gap-2">
-                                        <span className="text-sm text-foreground truncate">{projectTitles[projectId] || t('client_mods.loading_project_name', 'Loading mod name...')}</span>
-                                        <button
-                                            type="button"
-                                            onClick={() => handleRemoveAutoInstall(projectId)}
-                                            disabled={savingAutoInstall}
-                                            className="px-2 py-1 rounded text-xs font-bold bg-red-500/10 text-red-300 hover:bg-red-500/20 border border-red-400/20 disabled:opacity-50"
-                                        >
-                                            {t('client_mods.remove', 'Remove')}
-                                        </button>
+                                <Lock className="h-4 w-4 text-primary" />
+                            </div>
+                            <button
+                                type="button"
+                                onClick={() => setShowDefaults((value) => !value)}
+                                className="mt-2 w-full flex items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-left hover:bg-muted/50 transition"
+                            >
+                                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Layers className="h-4 w-4" /></div>
+                                <div className="min-w-0 flex-1">
+                                    <div className="text-sm font-bold text-foreground">
+                                        {t('client_mods.standard_title', '{{count}} standard mods', { count: DEFAULT_OPEN_CLIENT_MOD_IDS.length })}
                                     </div>
-                                ))
+                                    <div className="text-xs text-muted-foreground">{t('client_mods.standard_desc', 'For more FPS and fewer problems. Set up by Lux.')}</div>
+                                </div>
+                                <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${showDefaults ? 'rotate-180' : ''}`} />
+                            </button>
+                            {showDefaults && (
+                                <div className="mt-2 flex flex-wrap gap-1.5 pl-1">
+                                    {DEFAULT_OPEN_CLIENT_MOD_IDS.map((projectId) => (
+                                        <span key={projectId} className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1 text-xs">
+                                            <img src={iconFor(projectId)} alt="" className="h-3.5 w-3.5 rounded-sm" />
+                                            {projectInfo[projectId]?.title || projectId}
+                                        </span>
+                                    ))}
+                                </div>
                             )}
                         </div>
-                    </div>
 
-                    <div className="bg-card border border-border rounded-xl p-4 min-h-0 overflow-hidden flex flex-col">
-                        <h2 className="text-lg font-bold text-foreground mb-3">{t('client_mods.installed_by_version', 'Installed Client Mods')}</h2>
-
-                        <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar space-y-3 pr-1">
-                            {loadingInstalledMods ? (
-                                <div className="h-full flex items-center justify-center">
-                                    <div className="w-8 h-8 border-2 border-primary/30 border-t-primary rounded-full animate-spin"></div>
+                        {/* the user's extras */}
+                        <div className="mt-6">
+                            {sectionTitle(<Plus className="h-3.5 w-3.5" />, t('client_mods.extras_title', 'Your extra mods ({{count}})', { count: customAutoInstallMods.length }),
+                                t('client_mods.extras_hint', 'Go into every version. Green = installed there, crossed out = mod does not exist for that version.'))}
+                            {customAutoInstallMods.length === 0 ? (
+                                <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
+                                    {t('client_mods.extras_empty', 'None yet. Search for a mod and click Add.')}
                                 </div>
-                            ) : displayVersions.length === 0 ? (
-                                <div className="text-sm text-muted-foreground">{t('client_mods.no_versions', 'No client versions found yet.')}</div>
                             ) : (
-                                displayVersions.map((version) => {
-                                    const versionItems = installedModsByVersion[version]?.items || [];
-                                    return (
-                                        <div key={version} className="border border-border rounded-xl p-3 bg-muted">
-                                            <div className="text-xs uppercase tracking-widest text-muted-foreground font-bold mb-2">{version}</div>
+                                <div className="space-y-2">
+                                    {customAutoInstallMods.map((projectId) => (
+                                        <div key={projectId} className="flex items-center gap-3 rounded-xl border border-border bg-background/40 px-3 py-2.5">
+                                            <img src={iconFor(projectId)} alt="" className="h-9 w-9 rounded-lg object-cover bg-muted" />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="text-sm font-bold text-foreground truncate">{projectInfo[projectId]?.title || projectId}</div>
+                                                <div className="mt-1">{loadingInstalled ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" /> : renderVersionChips(projectId)}</div>
+                                            </div>
+                                            <Button
+                                                size="sm"
+                                                variant="ghost"
+                                                disabled={busy[projectId]}
+                                                onClick={() => handleRemoveExtra(projectId)}
+                                                className="text-muted-foreground hover:text-red-400"
+                                                title={t('client_mods.remove_everywhere', 'Remove from all versions')}
+                                            >
+                                                {busy[projectId] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                            </Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            )}
+                        </div>
 
-                                            {versionItems.length === 0 ? (
-                                                <div className="text-sm text-muted-foreground">{t('client_mods.no_installed_for_version', 'No mods installed for this version.')}</div>
+                        {/* mods in single versions only */}
+                        {singleVersionMods.length > 0 && (
+                            <div className="mt-6">
+                                {sectionTitle(<Info className="h-3.5 w-3.5" />, t('client_mods.single_title', 'Only in some versions'),
+                                    t('client_mods.single_hint', 'Added for one version only. They do not go into new versions.'))}
+                                <div className="space-y-2">
+                                    {singleVersionMods.map((entry) => (
+                                        <div key={entry.key} className="flex items-center gap-3 rounded-xl border border-border bg-background/40 px-3 py-2">
+                                            <img src={entry.icon || PLACEHOLDER_ICON} alt="" className="h-8 w-8 rounded-lg object-cover bg-muted" />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="text-sm font-semibold text-foreground truncate">{entry.title}</div>
+                                                <div className="text-[11px] text-muted-foreground">{entry.versions.join(', ')}</div>
+                                            </div>
+                                            <Button size="sm" variant="ghost" disabled={busy[entry.key]} onClick={() => handleRemoveSingle(entry)} className="text-muted-foreground hover:text-red-400">
+                                                {busy[entry.key] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
+                                            </Button>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+                    </section>
+
+                    {/* find mods */}
+                    <section className="rounded-2xl border border-border bg-card/40 p-5">
+                        <h2 className="text-xl font-extrabold text-foreground">{t('client_mods.find_title', 'Find mods')}</h2>
+                        <form
+                            onSubmit={(event) => {
+                                event.preventDefault();
+                                setOffset(0);
+                                void executeSearch(0);
+                            }}
+                            className="mt-3 flex gap-2"
+                        >
+                            <div className="relative flex-1">
+                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
+                                <input
+                                    type="text"
+                                    value={query}
+                                    onChange={(event) => setQuery(event.target.value)}
+                                    placeholder={t('client_mods.search_placeholder', 'Search Fabric mods...')}
+                                    className="w-full h-11 bg-muted border border-border rounded-xl pl-9 pr-3 text-sm text-foreground focus:outline-none focus:border-primary/60"
+                                />
+                            </div>
+                            <select
+                                value={sortMethod}
+                                onChange={(event) => {
+                                    setSortMethod(event.target.value);
+                                    setOffset(0);
+                                }}
+                                className="h-11 bg-muted border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary/60"
+                            >
+                                <option value="relevance">{t('search.relevance', 'Relevance')}</option>
+                                <option value="downloads">{t('search.downloads', 'Downloads')}</option>
+                                <option value="newest">{t('search.newest', 'Newest')}</option>
+                                <option value="updated">{t('search.updated', 'Updated')}</option>
+                            </select>
+                            <Button type="submit" className="h-11 px-5">{t('search.search_btn', 'Search')}</Button>
+                        </form>
+
+                        <div className="mt-4 space-y-2 min-h-[200px]">
+                            {loadingSearch ? (
+                                <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
+                            ) : results.length === 0 ? (
+                                <div className="py-16 text-center text-sm text-muted-foreground">{t('client_mods.no_results', 'No mods found.')}</div>
+                            ) : results.map((result) => {
+                                const projectId = result.project_id;
+                                const isStandard = DEFAULT_OPEN_CLIENT_MOD_IDS.includes(projectId);
+                                const isExtra = customAutoInstallMods.includes(projectId);
+                                const isBusy = Boolean(projectId && busy[projectId]);
+                                return (
+                                    <ProjectContextMenu key={projectId || result.slug} project={result}>
+                                        <div className="flex items-center gap-3 rounded-xl border border-border bg-background/40 p-3 hover:border-primary/40 transition">
+                                            <img src={result.icon_url || PLACEHOLDER_ICON} alt="" className="h-12 w-12 rounded-lg bg-muted object-cover" />
+                                            <div className="min-w-0 flex-1">
+                                                <div className="flex items-center gap-2">
+                                                    <span className="font-bold text-foreground truncate">{result.title}</span>
+                                                    {getSourceTags(result.source, result.sources).map((tag) => (
+                                                        <span key={tag} className="text-[10px] uppercase tracking-wide text-muted-foreground">{tag}</span>
+                                                    ))}
+                                                </div>
+                                                <div className="text-xs text-muted-foreground line-clamp-1">{result.description}</div>
+                                                {result.downloads > 0 && (
+                                                    <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
+                                                        <Download className="h-3 w-3" /> {formatDownloads(result.downloads)}
+                                                    </div>
+                                                )}
+                                            </div>
+                                            {isStandard || isExtra ? (
+                                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 h-9 text-sm font-semibold text-emerald-400">
+                                                    <Check className="h-4 w-4" />
+                                                    {isStandard ? t('client_mods.is_standard', 'Already included') : t('client_mods.is_added', 'Added')}
+                                                </span>
                                             ) : (
-                                                <div className="space-y-2">
-                                                    {versionItems.map((modItem) => {
-                                                        const isDefaultProtected = Boolean(modItem.projectId && DEFAULT_OPEN_CLIENT_MOD_IDS.includes(modItem.projectId)) || isLuxModItem(modItem);
-                                                        const removeKey = `${version}:${modItem.key}`;
-                                                        const isRemoving = removingInstalledKey === removeKey;
-
-                                                        return (
-                                                            <div key={modItem.key} className="flex items-center justify-between gap-2 bg-muted border border-border rounded-lg px-2.5 py-2">
-                                                                <div className="min-w-0">
-                                                                    <div className="text-sm text-foreground truncate">{(modItem.projectId && projectTitles[modItem.projectId]) || modItem.title || modItem.fileName}</div>
-                                                                    <div className="text-[11px] text-muted-foreground">{t('client_mods.instances_count', '{{count}} instance(s)', { count: modItem.instanceFiles.length })}</div>
-                                                                </div>
+                                                <div className="relative flex">
+                                                    <Button
+                                                        size="sm"
+                                                        disabled={isBusy || !projectId}
+                                                        onClick={() => handleAdd(result)}
+                                                        className={`h-9 ${versions.length > 0 ? 'rounded-r-none' : ''}`}
+                                                    >
+                                                        {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
+                                                        {t('client_mods.add', 'Add')}
+                                                    </Button>
+                                                    {versions.length > 0 && (
+                                                        <Button
+                                                            size="sm"
+                                                            disabled={isBusy || !projectId}
+                                                            onClick={(event) => {
+                                                                event.stopPropagation();
+                                                                setOnlyMenuFor(onlyMenuFor === projectId ? '' : projectId);
+                                                            }}
+                                                            className="h-9 rounded-l-none border-l border-black/20 px-2"
+                                                            title={t('client_mods.only_one', 'Add to one version only')}
+                                                        >
+                                                            <ChevronDown className="h-4 w-4" />
+                                                        </Button>
+                                                    )}
+                                                    {onlyMenuFor === projectId && (
+                                                        <div className="absolute right-0 top-10 z-20 w-56 rounded-xl border border-border bg-popover p-1 shadow-xl" onClick={(event) => event.stopPropagation()}>
+                                                            <div className="px-3 py-2 text-[11px] text-muted-foreground">{t('client_mods.only_one', 'Add to one version only')}</div>
+                                                            {versions.map((version) => (
                                                                 <button
+                                                                    key={version}
                                                                     type="button"
-                                                                    onClick={() => handleRemoveInstalledMod(version, modItem)}
-                                                                    disabled={isDefaultProtected || isRemoving}
-                                                                    className={`px-2 py-1 rounded text-xs font-bold border ${isDefaultProtected
-                                                                        ? 'bg-muted text-muted-foreground border-border cursor-not-allowed'
-                                                                        : 'bg-red-500/10 text-red-300 border-red-400/20 hover:bg-red-500/20'} disabled:opacity-60`}
+                                                                    onClick={() => handleAddOnly(result, version)}
+                                                                    className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
                                                                 >
-                                                                    {isDefaultProtected
-                                                                        ? t('client_mods.locked', 'Locked')
-                                                                        : isRemoving
-                                                                            ? t('common.loading', 'Loading...')
-                                                                            : t('client_mods.remove', 'Remove')}
+                                                                    {t('client_mods.only_version', 'Only {{version}}', { version })}
                                                                 </button>
-                                                            </div>
-                                                        );
-                                                    })}
+                                                            ))}
+                                                        </div>
+                                                    )}
                                                 </div>
                                             )}
                                         </div>
-                                    );
-                                })
-                            )}
+                                    </ProjectContextMenu>
+                                );
+                            })}
                         </div>
-                    </div>
-                </div>
-            </div>
 
-            <div className="mt-4 flex items-center justify-end">
-                <button
-                    type="button"
-                    onClick={refreshClientData}
-                    className="px-4 py-2 rounded-xl text-sm font-bold bg-muted hover:bg-accent text-foreground"
-                >
-                    {t('client_mods.refresh', 'Refresh Client Mods')}
-                </button>
+                        <div className="mt-4 pt-3 border-t border-border flex items-center justify-between">
+                            <Button size="sm" variant="ghost" onClick={() => setOffset((prev) => Math.max(0, prev - limit))} disabled={offset === 0 || loadingSearch}>
+                                <ChevronLeft className="h-4 w-4" /> {t('instance_details.search.previous', 'Previous')}
+                            </Button>
+                            <span className="text-xs text-muted-foreground font-semibold">{currentPage} / {maxPage}</span>
+                            <Button size="sm" variant="ghost" onClick={() => setOffset((prev) => prev + limit)} disabled={offset + limit >= totalHits || loadingSearch}>
+                                {t('instance_details.search.next', 'Next')} <ChevronRight className="h-4 w-4" />
+                            </Button>
+                        </div>
+                    </section>
+                </div>
             </div>
         </div>
     );

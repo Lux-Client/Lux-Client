@@ -128,6 +128,7 @@ interface ElectronAPI {
   getSupportedGameVersions: (loader: string) => Promise<any>;
   getLoaders: (mcVersion?: string, loaderType?: string) => Promise<any>;
   getNews: () => Promise<any>;
+  getVersionArt?: () => Promise<any>;
   installJava: (version: string) => Promise<any>;
   getJavaRuntimes: () => Promise<any>;
   deleteJavaRuntime: (path: string) => Promise<any>;

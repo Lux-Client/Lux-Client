@@ -5,22 +5,26 @@ import { resolveClientAutoInstallModIds } from '../config/clientDefaults';
 import { filterInstancesForMode, getOpenClientCreateOptions } from '../utils/instanceTypes';
 import { installLuxClientMod, loadLuxModInfo } from '../utils/luxMod';
 import { Button } from '../components/ui/button';
-import {
-    Play,
-    Download,
-    Loader2,
-    RefreshCw,
-    Puzzle,
-    Sparkles,
-    Newspaper,
-    FolderOpen,
-    CheckCircle2,
-    Keyboard,
-    ChevronRight,
-    Square,
-} from 'lucide-react';
+import { Play, Download, Loader2, RefreshCw, Puzzle, CheckCircle2, Square, Lock, Keyboard, MousePointerClick } from 'lucide-react';
+import { getClientVersionArt, getClientDropName, groupClientVersions, useVersionArt } from '../utils/clientVersionArt';
 
 const navigate = (view: string) => window.dispatchEvent(new CustomEvent('lux:navigate', { detail: { view } }));
+
+const LAST_VERSION_KEY = 'lux.client.lastVersion';
+const readLastVersion = () => {
+    try {
+        return window.localStorage.getItem(LAST_VERSION_KEY) || '';
+    } catch {
+        return '';
+    }
+};
+const writeLastVersion = (version: string) => {
+    try {
+        window.localStorage.setItem(LAST_VERSION_KEY, version);
+    } catch {
+        /* only a convenience */
+    }
+};
 
 function Client() {
     const { t } = useTranslation();
@@ -38,7 +42,6 @@ function Client() {
     const [running, setRunning] = useState<Record<string, string>>({});
     const [mods, setMods] = useState<any[]>([]);
     const [loadingMods, setLoadingMods] = useState(false);
-    const [news, setNews] = useState<any[]>([]);
     const launchAfterInstall = useRef('');
 
     const resolveConfiguredModIds = (settings: any) => {
@@ -67,7 +70,11 @@ function Client() {
                 const fabricVersions = luxFabricVersions.length > 0 ? luxFabricVersions : allFabricVersions.slice(0, 8);
 
                 setAvailableVersions(fabricVersions);
-                setSelectedVersion((prev) => (prev && fabricVersions.includes(prev) ? prev : fabricVersions[0] || ''));
+                setSelectedVersion((prev) => {
+                    if (prev && fabricVersions.includes(prev)) return prev;
+                    const remembered = readLastVersion();
+                    return remembered && fabricVersions.includes(remembered) ? remembered : fabricVersions[0] || '';
+                });
                 return;
             }
 
@@ -110,15 +117,6 @@ function Client() {
             }
         } catch (error) {
             console.error('[Client] Failed to load settings:', error);
-        }
-    };
-
-    const loadNews = async () => {
-        try {
-            const res = await window.electronAPI.getNews?.();
-            if (res?.success) setNews((res.news || []).slice(0, 3));
-        } catch {
-            setNews([]);
         }
     };
 
@@ -249,7 +247,6 @@ function Client() {
         loadVersions();
         loadInstances();
         loadClientSettings();
-        loadNews();
 
         const removeStatusListener = window.electronAPI?.onInstanceStatus?.(({ instanceName, status }: any) => {
             if (status === 'launching' || status === 'running') {
@@ -323,8 +320,9 @@ function Client() {
         return nextName;
     };
 
-    const handleInstall = async () => {
-        if (!selectedVersion || isBusy) return;
+    const handleInstall = async (version = selectedVersion) => {
+        if (!version || isBusy) return;
+        const selectedVersion = version;
 
         setIsBusy(true);
         try {
@@ -404,9 +402,59 @@ function Client() {
     const updateCount = Object.keys(updates).length;
     const runState = installedInstance ? running[installedInstance.name] : undefined;
     const enabledMods = mods.filter((mod) => mod.enabled !== false);
+    const groups = useMemo(() => groupClientVersions(availableVersions), [availableVersions]);
+    const versionArt = useVersionArt();
+    const [brokenArt, setBrokenArt] = useState<Record<string, boolean>>({});
+    const artFor = (group: { key: string; versions: string[] }) => {
+        const url = getClientVersionArt(group, versionArt);
+        return url && !brokenArt[url] ? url : '';
+    };
+    const renderArt = (group: { key: string; versions: string[] }, className: string) => {
+        const url = artFor(group);
+        if (!url) {
+            return <div className={`${className} bg-gradient-to-br from-primary/40 via-card to-background`} />;
+        }
+        return (
+            <img
+                src={url}
+                alt=""
+                draggable={false}
+                onError={() => setBrokenArt((prev) => ({ ...prev, [url]: true }))}
+                className={`${className} object-cover`}
+            />
+        );
+    };
+    const selectedGroup = groups.find((group) => group.versions.includes(selectedVersion)) || null;
+
+    useEffect(() => {
+        if (selectedVersion) writeLastVersion(selectedVersion);
+    }, [selectedVersion]);
+
+    // Remembers which patch (e.g. 26.1.1) was last picked inside a card that holds several.
+    const patchByGroup = useRef<Record<string, string>>({});
+    const versionForGroup = (group: { key: string; versions: string[] }) => {
+        const remembered = patchByGroup.current[group.key];
+        if (remembered && group.versions.includes(remembered)) return remembered;
+        return group.versions.find((version) => instanceByVersion[version]) || group.versions[0];
+    };
+
+    const selectVersion = (version: string) => {
+        if (isInstalling) return;
+        const group = groups.find((entry) => entry.versions.includes(version));
+        if (group) patchByGroup.current[group.key] = version;
+        setSelectedVersion(version);
+    };
+
+    const playVersion = (version: string) => {
+        if (!version || isBusy || isInstalling || isUpdating) return;
+        const instance = instanceByVersion[version];
+        if (instance && running[instance.name]) return;
+        if (instance) void launch(instance);
+        else void handleInstall(version);
+    };
 
     const renderMainButton = () => {
-        const base = 'h-14 px-8 text-base font-bold rounded-xl min-w-[220px]';
+        const base = 'h-14 px-8 text-base font-bold rounded-xl min-w-[230px] shadow-lg shadow-primary/20';
         if (isInstalling) {
             return (
                 <Button disabled className={base}>
@@ -432,184 +480,184 @@ function Client() {
             );
         }
         return (
-            <Button onClick={handleInstall} disabled={isBusy || !selectedVersion || isLoadingVersions} className={base}>
+            <Button onClick={() => handleInstall()} disabled={isBusy || !selectedVersion || isLoadingVersions} className={base}>
                 {isBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
                 {t('client_hub.install_and_play', 'Install & play')}
             </Button>
         );
     };
 
+    const statusLine = () => {
+        if (isInstalling) return t('client_hub.installing_hint', 'The game starts by itself when everything is downloaded.');
+        if (installedInstance) return t('client_hub.ready', 'Ready, {{count}} mods included', { count: enabledMods.length });
+        return t('client_hub.not_installed', 'Not installed yet. One click downloads everything you need.');
+    };
+
     return (
-        <div className="h-full overflow-y-auto custom-scrollbar">
-            {/* hero */}
-            <section className="relative overflow-hidden border-b border-border">
-                <div className="absolute inset-0 bg-gradient-to-br from-primary/25 via-primary/5 to-transparent pointer-events-none" />
-                <div className="absolute -right-24 -top-24 h-80 w-80 rounded-full bg-primary/20 blur-3xl pointer-events-none" />
-                <div className="relative px-8 py-10 max-w-6xl mx-auto">
-                    <div className="flex items-center gap-4">
-                        <img src="./icon.png" alt="" className="h-14 w-14 object-contain drop-shadow-lg" />
+        <div className="h-full flex flex-col">
+            <div className="flex-1 min-h-0 overflow-y-auto custom-scrollbar">
+                <div className="px-8 pt-10 pb-8 max-w-7xl mx-auto">
+                    {/* headline */}
+                    <div className="flex items-end justify-between gap-6 flex-wrap">
                         <div>
-                            <h1 className="text-3xl font-extrabold tracking-tight text-foreground">Lux Client</h1>
-                            <p className="text-sm text-muted-foreground mt-1 max-w-xl">
-                                {t('client_hub.tagline', 'Pick a version and play. Lux takes care of mods, updates and your cosmetics.')}
+                            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-[0.25em] text-primary">
+                                <img src="./icon.png" alt="" className="h-5 w-5 object-contain" />
+                                Lux Client
+                            </div>
+                            <h1 className="mt-3 text-5xl font-black tracking-tight text-foreground leading-[1.05]">
+                                {t('client_hub.headline', 'Pick your version')}
+                            </h1>
+                            <p className="mt-3 text-base text-muted-foreground max-w-2xl">
+                                {t('client_hub.subline', 'Every card is one Minecraft version with Lux Client built in. Click a card, then press Play.')}
                             </p>
+                        </div>
+                        <div className="flex items-center gap-2 text-xs text-muted-foreground">
+                            <MousePointerClick className="h-4 w-4 text-primary" />
+                            {t('client_hub.double_click_hint', 'Double-click a card to start right away')}
                         </div>
                     </div>
 
-                    <div className="mt-8">
-                        <div className="text-xs font-semibold uppercase tracking-widest text-muted-foreground mb-2">
-                            {t('client_hub.version', 'Minecraft version')}
-                        </div>
-                        {isLoadingVersions ? (
-                            <div className="flex items-center gap-2 text-sm text-muted-foreground h-10">
-                                <Loader2 className="h-4 w-4 animate-spin" /> {t('client_page.loading_versions', 'Loading versions...')}
-                            </div>
-                        ) : (
-                            <div className="flex flex-wrap gap-2">
-                                {availableVersions.map((version) => {
-                                    const active = version === selectedVersion;
-                                    const installed = Boolean(instanceByVersion[version]);
-                                    return (
+                    {/* version cards */}
+                    <div className="mt-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
+                        {isLoadingVersions && groups.length === 0
+                            ? Array.from({ length: 6 }).map((_, index) => (
+                                <div key={index} className="aspect-video rounded-2xl bg-muted/40 animate-pulse" />
+                            ))
+                            : groups.map((group, index) => {
+                                const active = selectedGroup?.key === group.key;
+                                const cardVersion = active ? selectedVersion : versionForGroup(group);
+                                const installed = group.versions.some((version) => instanceByVersion[version]);
+                                const groupRunning = group.versions.some((version) => instanceByVersion[version] && running[instanceByVersion[version].name]);
+                                const dropName = getClientDropName(group.key);
+                                return (
+                                    <button
+                                        key={group.key}
+                                        type="button"
+                                        data-version={group.key}
+                                        onClick={() => selectVersion(cardVersion)}
+                                        onDoubleClick={() => {
+                                            selectVersion(cardVersion);
+                                            playVersion(cardVersion);
+                                        }}
+                                        onKeyDown={(event) => {
+                                            if (event.key === 'Enter') {
+                                                event.preventDefault();
+                                                selectVersion(cardVersion);
+                                                playVersion(cardVersion);
+                                            }
+                                        }}
+                                        className={`group relative aspect-video overflow-hidden rounded-2xl text-left outline-none transition-all duration-200 ${active
+                                            ? 'ring-4 ring-primary shadow-2xl shadow-primary/25 -translate-y-0.5'
+                                            : 'ring-1 ring-border hover:ring-primary/60 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary'}`}
+                                    >
+                                        {renderArt(group, 'absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105')}
+                                        <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
+                                        <div className="absolute inset-0 bg-gradient-to-r from-black/40 to-transparent" />
+
+                                        <div className="absolute top-3 right-3 flex gap-2">
+                                            {index === 0 && (
+                                                <span className="rounded-full bg-primary px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-primary-foreground">
+                                                    {t('client_hub.newest', 'Newest')}
+                                                </span>
+                                            )}
+                                            {groupRunning ? (
+                                                <span className="rounded-full bg-emerald-500 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wide text-white">
+                                                    {t('client_hub.running', 'Running')}
+                                                </span>
+                                            ) : installed && (
+                                                <span className="inline-flex items-center gap-1 rounded-full bg-black/55 backdrop-blur px-2.5 py-1 text-[11px] font-semibold text-emerald-300">
+                                                    <CheckCircle2 className="h-3.5 w-3.5" /> {t('client_hub.installed', 'Installed')}
+                                                </span>
+                                            )}
+                                        </div>
+
+                                        <div className="absolute inset-x-0 bottom-0 p-5 flex items-end justify-between gap-3">
+                                            <div className="min-w-0">
+                                                <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">
+                                                    {dropName || 'Minecraft'}
+                                                </div>
+                                                <div className="text-3xl font-black tracking-tight text-white drop-shadow-lg">
+                                                    Lux {group.key}
+                                                </div>
+                                            </div>
+                                            <span className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-full transition ${active
+                                                ? 'bg-primary text-primary-foreground scale-100'
+                                                : 'bg-white/15 text-white backdrop-blur scale-90 opacity-0 group-hover:opacity-100 group-hover:scale-100'}`}
+                                            >
+                                                <Play className="h-5 w-5 fill-current" />
+                                            </span>
+                                        </div>
+                                    </button>
+                                );
+                            })}
+                    </div>
+
+                    {!isLoadingVersions && groups.length === 0 && (
+                        <p className="mt-6 text-sm text-muted-foreground">{t('client_page.no_versions', 'No versions available right now.')}</p>
+                    )}
+
+                    <div className="mt-8 flex items-center gap-3 rounded-xl border border-border bg-card/40 px-4 py-3 text-sm text-muted-foreground">
+                        <Keyboard className="h-5 w-5 text-primary shrink-0" />
+                        {t('client_hub.cosmetics_howto', 'In game press Right Shift and open Cosmetics, the shop is in there.')}
+                    </div>
+                </div>
+            </div>
+
+            {/* play bar */}
+            <div className="border-t border-border bg-card/80 backdrop-blur">
+                <div className="px-8 py-4 max-w-7xl mx-auto flex flex-wrap items-center gap-5">
+                    {selectedGroup && renderArt(selectedGroup, 'h-14 w-24 rounded-lg ring-1 ring-border')}
+                    <div className="min-w-0 flex-1">
+                        <div className="flex items-center gap-3 flex-wrap">
+                            <span className="text-xl font-extrabold text-foreground">
+                                Lux Client {selectedVersion || '...'}
+                            </span>
+                            {selectedGroup && selectedGroup.versions.length > 1 && (
+                                <div className="flex gap-1">
+                                    {selectedGroup.versions.map((version) => (
                                         <button
                                             key={version}
                                             type="button"
-                                            onClick={() => setSelectedVersion(version)}
+                                            onClick={() => selectVersion(version)}
                                             disabled={isInstalling}
-                                            className={`relative px-4 h-10 rounded-lg text-sm font-semibold border transition ${active
-                                                ? 'bg-primary text-primary-foreground border-primary shadow-lg shadow-primary/20'
-                                                : 'bg-card/60 border-border text-foreground hover:border-primary/50'}`}
+                                            className={`h-7 px-2.5 rounded-md text-xs font-semibold border transition ${version === selectedVersion
+                                                ? 'bg-primary/15 text-primary border-primary/50'
+                                                : 'border-border text-muted-foreground hover:text-foreground'}`}
                                         >
                                             {version}
-                                            {installed && (
-                                                <span
-                                                    title={t('client_hub.installed', 'Installed')}
-                                                    className={`absolute -top-1 -right-1 h-2.5 w-2.5 rounded-full border-2 border-background ${active ? 'bg-foreground' : 'bg-emerald-400'}`}
-                                                />
-                                            )}
                                         </button>
-                                    );
-                                })}
+                                    ))}
+                                </div>
+                            )}
+                        </div>
+                        <div className="mt-1 flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
+                            <span className="inline-flex items-center gap-1.5">
+                                {installedInstance ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : null}
+                                {statusLine()}
+                            </span>
+                            <span className="inline-flex items-center gap-1.5 text-xs">
+                                <Lock className="h-3.5 w-3.5" /> {t('client_hub.lux_always', 'Lux Client mod is always included')}
+                            </span>
+                        </div>
+                        {isInstalling && (
+                            <div className="mt-2 h-1.5 w-full max-w-md rounded-full bg-muted overflow-hidden">
+                                <div className="h-full bg-primary transition-all" style={{ width: `${Math.max(3, Math.round(installState.progress))}%` }} />
                             </div>
                         )}
                     </div>
-
-                    <div className="mt-8 flex flex-wrap items-center gap-4">
-                        {renderMainButton()}
-                        <div className="text-sm text-muted-foreground">
-                            {installedInstance ? (
-                                <span className="inline-flex items-center gap-1.5">
-                                    <CheckCircle2 className="h-4 w-4 text-emerald-400" />
-                                    {t('client_hub.ready', 'Ready, {{count}} mods included', { count: enabledMods.length })}
-                                </span>
-                            ) : isInstalling ? (
-                                t('client_hub.installing_hint', 'The game starts by itself when everything is downloaded.')
-                            ) : (
-                                t('client_hub.not_installed', 'Not installed yet. One click downloads everything you need.')
-                            )}
-                        </div>
+                    <div className="flex items-center gap-2">
                         {installedInstance && updateCount > 0 && !runState && (
-                            <Button variant="outline" onClick={handleUpdateAll} disabled={isUpdating || isBusy}>
+                            <Button variant="outline" onClick={handleUpdateAll} disabled={isUpdating || isBusy} className="h-14">
                                 {isUpdating ? <Loader2 className="h-4 w-4 animate-spin" /> : <RefreshCw className="h-4 w-4" />}
                                 {t('client_hub.updates', '{{count}} updates', { count: updateCount })}
                             </Button>
                         )}
+                        <Button variant="outline" onClick={() => navigate('mods')} className="h-14" title={t('client_hub.manage_mods', 'Add mods')}>
+                            <Puzzle className="h-4 w-4" /> {t('client_hub.mods_button', 'Mods')}
+                        </Button>
+                        {renderMainButton()}
                     </div>
-                    {isInstalling && (
-                        <div className="mt-4 h-1.5 w-full max-w-md rounded-full bg-muted overflow-hidden">
-                            <div className="h-full bg-primary transition-all" style={{ width: `${Math.max(3, Math.round(installState.progress))}%` }} />
-                        </div>
-                    )}
                 </div>
-            </section>
-
-            {/* cards */}
-            <div className="px-8 py-8 max-w-6xl mx-auto grid grid-cols-1 lg:grid-cols-3 gap-4">
-                {/* mods */}
-                <section className="rounded-2xl border border-border bg-card/40 p-5 flex flex-col">
-                    <div className="flex items-center gap-2">
-                        <Puzzle className="h-4 w-4 text-primary" />
-                        <h2 className="text-sm font-semibold">{t('client_hub.mods_title', 'Included mods')}</h2>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                        {t('client_hub.mods_desc', 'Performance mods are already set up for you. Extra mods you add go into every client version.')}
-                    </p>
-                    <div className="mt-3 flex-1">
-                        {!installedInstance ? (
-                            <p className="text-xs text-muted-foreground">{t('client_hub.mods_after_install', 'Shows up after the first install.')}</p>
-                        ) : loadingMods ? (
-                            <Loader2 className="h-4 w-4 animate-spin text-muted-foreground" />
-                        ) : (
-                            <div className="flex flex-wrap gap-1.5">
-                                {enabledMods.slice(0, 14).map((mod) => (
-                                    <span key={mod.name} className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1 text-xs">
-                                        {mod.icon && <img src={mod.icon} alt="" className="h-3.5 w-3.5 rounded-sm" />}
-                                        <span className="truncate max-w-[140px]">{String(mod.title || mod.name).replace(/\.jar$/i, '')}</span>
-                                    </span>
-                                ))}
-                                {enabledMods.length > 14 && (
-                                    <span className="rounded-md bg-muted/50 px-2 py-1 text-xs text-muted-foreground">+{enabledMods.length - 14}</span>
-                                )}
-                            </div>
-                        )}
-                    </div>
-                    <div className="mt-4 flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => navigate('mods')}>
-                            {t('client_hub.manage_mods', 'Add mods')} <ChevronRight className="h-4 w-4" />
-                        </Button>
-                        {installedInstance && (
-                            <Button size="sm" variant="ghost" onClick={() => window.electronAPI.openInstanceFolder(installedInstance.name)}>
-                                <FolderOpen className="h-4 w-4" /> {t('client_hub.open_folder', 'Folder')}
-                            </Button>
-                        )}
-                    </div>
-                </section>
-
-                {/* cosmetics */}
-                <section className="rounded-2xl border border-primary/30 bg-gradient-to-br from-primary/15 to-card/40 p-5 flex flex-col">
-                    <div className="flex items-center gap-2">
-                        <Sparkles className="h-4 w-4 text-primary" />
-                        <h2 className="text-sm font-semibold">{t('client_hub.cosmetics_title', 'Cosmetics & shop')}</h2>
-                    </div>
-                    <p className="text-xs text-muted-foreground mt-1">
-                        {t('client_hub.cosmetics_desc', 'Wings, auras, shields, capes and emotes that other Lux players see too.')}
-                    </p>
-                    <div className="mt-4 flex-1 flex items-center">
-                        <div className="flex items-center gap-3 rounded-xl bg-background/50 border border-border px-4 py-3">
-                            <Keyboard className="h-5 w-5 text-primary shrink-0" />
-                            <p className="text-sm">
-                                {t('client_hub.cosmetics_howto', 'In game press Right Shift and open Cosmetics, the shop is in there.')}
-                            </p>
-                        </div>
-                    </div>
-                    <div className="mt-4 flex gap-2">
-                        <Button size="sm" variant="outline" onClick={() => navigate('skins')}>
-                            {t('client_hub.skins', 'Change skin')} <ChevronRight className="h-4 w-4" />
-                        </Button>
-                    </div>
-                </section>
-
-                {/* news */}
-                <section className="rounded-2xl border border-border bg-card/40 p-5 flex flex-col">
-                    <div className="flex items-center gap-2">
-                        <Newspaper className="h-4 w-4 text-primary" />
-                        <h2 className="text-sm font-semibold">{t('client_hub.news_title', 'News')}</h2>
-                    </div>
-                    <div className="mt-3 space-y-2 flex-1">
-                        {news.length === 0 ? (
-                            <p className="text-xs text-muted-foreground">{t('common.no_news_available', 'No news available')}</p>
-                        ) : news.map((item, index) => (
-                            <button
-                                key={`${item.title}-${index}`}
-                                type="button"
-                                onClick={() => item.link && window.electronAPI.openExternal(item.link)}
-                                className="w-full text-left rounded-lg px-3 py-2 hover:bg-muted/40 transition"
-                            >
-                                <div className="text-sm font-medium line-clamp-1">{item.title}</div>
-                                {item.description && <div className="text-xs text-muted-foreground line-clamp-2 mt-0.5">{item.description}</div>}
-                            </button>
-                        ))}
-                    </div>
-                </section>
             </div>
         </div>
     );
