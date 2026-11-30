@@ -265,6 +265,7 @@ interface ElectronAPI {
   toolsApplyCompatibility: (instanceName: string, targetVersion: string, targetLoader: string, options?: any) => Promise<any>;
   toolsListWorlds: (instanceName: string) => Promise<any>;
   toolsSafeCloneWorld: (sourceInstance: string, worldFolderName: string, targetInstance: string, newWorldName?: string) => Promise<any>;
+  toolsRestoreLevelDat: (instanceName: string, worldFolderName: string) => Promise<any>;
   toolsResourcepackReport: (instanceName: string) => Promise<any>;
   toolsResourcepackCleanup: (instanceName: string, packName: string) => Promise<any>;
   toolsResourcepackCompressPng: (instanceName: string, packName: string) => Promise<any>;
