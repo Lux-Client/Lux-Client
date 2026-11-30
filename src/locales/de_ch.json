@@ -1531,5 +1531,29 @@
             "warning_hint": "Minecraft generiert die betroffenen Chunks meistens einfach neu. Mach ein Backup, bevor du weiterspielst.",
             "what_is_wrong": "Was ist kaputt?"
         }
+    },
+    "client_hub": {
+        "installing": "Wird installiert {{progress}}%",
+        "starting": "Startet...",
+        "stop": "Spiel beenden",
+        "play": "Spielen",
+        "install_and_play": "Installieren & spielen",
+        "tagline": "Version wählen und spielen. Lux kümmert sich um Mods, Updates und deine Cosmetics.",
+        "version": "Minecraft-Version",
+        "installed": "Installiert",
+        "ready": "Bereit, {{count}} Mods dabei",
+        "installing_hint": "Das Spiel startet von selbst, sobald alles heruntergeladen ist.",
+        "not_installed": "Noch nicht installiert. Ein Klick lädt alles, was du brauchst.",
+        "updates": "{{count}} Updates",
+        "mods_title": "Enthaltene Mods",
+        "mods_desc": "Performance-Mods sind schon für dich eingerichtet. Extra-Mods, die du hinzufügst, kommen in jede Client-Version.",
+        "mods_after_install": "Erscheint nach der ersten Installation.",
+        "manage_mods": "Mods hinzufügen",
+        "open_folder": "Ordner",
+        "cosmetics_title": "Cosmetics & Shop",
+        "cosmetics_desc": "Flügel, Auren, Schilde, Umhänge und Emotes, die auch andere Lux-Spieler sehen.",
+        "cosmetics_howto": "Drück im Spiel Rechts-Shift und öffne Cosmetics, dort ist der Shop.",
+        "skins": "Skin ändern",
+        "news_title": "Neuigkeiten"
     }
 }

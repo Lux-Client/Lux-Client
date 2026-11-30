@@ -1524,5 +1524,29 @@
         "subtitle": "Helpers for your instances: worlds, version changes and resource packs.",
         "instance": "Instance",
         "no_instances": "Create an instance in the Launcher tab first, then its tools show up here."
+    },
+    "client_hub": {
+        "installing": "Installing {{progress}}%",
+        "starting": "Starting...",
+        "stop": "Stop game",
+        "play": "Play",
+        "install_and_play": "Install & play",
+        "tagline": "Pick a version and play. Lux takes care of mods, updates and your cosmetics.",
+        "version": "Minecraft version",
+        "installed": "Installed",
+        "ready": "Ready, {{count}} mods included",
+        "installing_hint": "The game starts by itself when everything is downloaded.",
+        "not_installed": "Not installed yet. One click downloads everything you need.",
+        "updates": "{{count}} updates",
+        "mods_title": "Included mods",
+        "mods_desc": "Performance mods are already set up for you. Extra mods you add go into every client version.",
+        "mods_after_install": "Shows up after the first install.",
+        "manage_mods": "Add mods",
+        "open_folder": "Folder",
+        "cosmetics_title": "Cosmetics & shop",
+        "cosmetics_desc": "Wings, auras, shields, capes and emotes that other Lux players see too.",
+        "cosmetics_howto": "In game press Right Shift and open Cosmetics, the shop is in there.",
+        "skins": "Change skin",
+        "news_title": "News"
     }
 }
