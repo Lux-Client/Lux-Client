@@ -6,7 +6,7 @@ import { filterInstancesForMode, getOpenClientCreateOptions } from '../utils/ins
 import { installLuxClientMod, loadLuxModInfo } from '../utils/luxMod';
 import { Button } from '../components/ui/button';
 import { Play, Download, Loader2, RefreshCw, Puzzle, CheckCircle2, Square, Lock, Keyboard, MousePointerClick } from 'lucide-react';
-import { getClientVersionArt, getClientDropName, groupClientVersions } from '../utils/clientVersionArt';
+import { getClientVersionArt, getClientDropName, groupClientVersions, useVersionArt } from '../utils/clientVersionArt';
 
 const navigate = (view: string) => window.dispatchEvent(new CustomEvent('lux:navigate', { detail: { view } }));
 
@@ -403,6 +403,27 @@ function Client() {
     const runState = installedInstance ? running[installedInstance.name] : undefined;
     const enabledMods = mods.filter((mod) => mod.enabled !== false);
     const groups = useMemo(() => groupClientVersions(availableVersions), [availableVersions]);
+    const versionArt = useVersionArt();
+    const [brokenArt, setBrokenArt] = useState<Record<string, boolean>>({});
+    const artFor = (group: { key: string; versions: string[] }) => {
+        const url = getClientVersionArt(group, versionArt);
+        return url && !brokenArt[url] ? url : '';
+    };
+    const renderArt = (group: { key: string; versions: string[] }, className: string) => {
+        const url = artFor(group);
+        if (!url) {
+            return <div className={`${className} bg-gradient-to-br from-primary/40 via-card to-background`} />;
+        }
+        return (
+            <img
+                src={url}
+                alt=""
+                draggable={false}
+                onError={() => setBrokenArt((prev) => ({ ...prev, [url]: true }))}
+                className={`${className} object-cover`}
+            />
+        );
+    };
     const selectedGroup = groups.find((group) => group.versions.includes(selectedVersion)) || null;
 
     useEffect(() => {
@@ -497,10 +518,10 @@ function Client() {
                     </div>
 
                     {/* version cards */}
-                    <div className="mt-8 grid grid-cols-1 lg:grid-cols-2 2xl:grid-cols-3 gap-5">
+                    <div className="mt-8 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4 gap-5">
                         {isLoadingVersions && groups.length === 0
                             ? Array.from({ length: 6 }).map((_, index) => (
-                                <div key={index} className="aspect-[16/7] rounded-2xl bg-muted/40 animate-pulse" />
+                                <div key={index} className="aspect-video rounded-2xl bg-muted/40 animate-pulse" />
                             ))
                             : groups.map((group, index) => {
                                 const active = selectedGroup?.key === group.key;
@@ -525,17 +546,11 @@ function Client() {
                                                 playVersion(cardVersion);
                                             }
                                         }}
-                                        className={`group relative aspect-[16/7] overflow-hidden rounded-2xl text-left outline-none transition-all duration-200 ${active
+                                        className={`group relative aspect-video overflow-hidden rounded-2xl text-left outline-none transition-all duration-200 ${active
                                             ? 'ring-4 ring-primary shadow-2xl shadow-primary/25 -translate-y-0.5'
                                             : 'ring-1 ring-border hover:ring-primary/60 hover:-translate-y-0.5 focus-visible:ring-2 focus-visible:ring-primary'}`}
                                     >
-                                        <img
-                                            src={getClientVersionArt(group.key)}
-                                            alt=""
-                                            draggable={false}
-                                            style={{ imageRendering: 'pixelated' }}
-                                            className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105"
-                                        />
+                                        {renderArt(group, 'absolute inset-0 h-full w-full transition-transform duration-500 group-hover:scale-105')}
                                         <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/25 to-transparent" />
                                         <div className="absolute inset-0 bg-gradient-to-r from-black/40 to-transparent" />
 
@@ -561,7 +576,7 @@ function Client() {
                                                 <div className="text-[11px] font-bold uppercase tracking-[0.2em] text-white/70">
                                                     {dropName || 'Minecraft'}
                                                 </div>
-                                                <div className="text-4xl font-black tracking-tight text-white drop-shadow-lg">
+                                                <div className="text-3xl font-black tracking-tight text-white drop-shadow-lg">
                                                     Lux {group.key}
                                                 </div>
                                             </div>
@@ -591,14 +606,7 @@ function Client() {
             {/* play bar */}
             <div className="border-t border-border bg-card/80 backdrop-blur">
                 <div className="px-8 py-4 max-w-7xl mx-auto flex flex-wrap items-center gap-5">
-                    {selectedGroup && (
-                        <img
-                            src={getClientVersionArt(selectedGroup.key)}
-                            alt=""
-                            style={{ imageRendering: 'pixelated' }}
-                            className="h-14 w-24 rounded-lg object-cover ring-1 ring-border"
-                        />
-                    )}
+                    {selectedGroup && renderArt(selectedGroup, 'h-14 w-24 rounded-lg ring-1 ring-border')}
                     <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-3 flex-wrap">
                             <span className="text-xl font-extrabold text-foreground">
