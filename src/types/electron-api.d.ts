@@ -84,6 +84,7 @@ interface ElectronAPI {
   getLiveLogs: (instanceName: string) => Promise<any>;
   killGame: (instanceName: string) => Promise<any>;
   abortLaunch: (instanceName: string) => Promise<any>;
+  getJavaProfiles?: () => Promise<{ success: boolean; profiles?: Record<string, string[]> }>;
   createInstance: (name: string, version: string, loader: string, icon: string | null, loaderVersion?: string | null, options?: any) => Promise<any>;
   updateInstance: (name: string, config: any) => Promise<any>;
   updateInstanceConfig: (name: string, config: any) => Promise<any>;

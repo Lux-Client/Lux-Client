@@ -7,6 +7,12 @@ import ConfirmationModal from './ConfirmationModal';
 import Dropdown from './Dropdown';
 import ToggleBox from './ToggleBox';
 
+const JAVA_PROFILE_OPTIONS = [
+    { id: 'performance', label: "Performance (Aikar's Flags)" },
+    { id: 'low-end', label: 'Low-End PC (Aggressive GC)' },
+    { id: 'zgc', label: 'ZGC (Stable FPS - Java 17+)' }
+];
+
 function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDelete }) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
@@ -71,6 +77,24 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
         updateVersions();
     }, [config.loader, showSnapshots]);
 
+    // Uebernimmt die Flags der gewaehlten Vorlage ins Textfeld, damit man sie anpassen
+    // kann. Die Vorlage selbst wird dann abgewaehlt, sonst stuenden die Flags doppelt drin.
+    const copyProfileIntoArgs = async () => {
+        try {
+            const res = await window.electronAPI.getJavaProfiles?.();
+            const flags = res?.success ? res.profiles?.[config.javaProfile] : null;
+            if (!Array.isArray(flags) || flags.length === 0) return;
+            const existing = String(config.javaArgs || '').trim();
+            setConfig((prev) => ({
+                ...prev,
+                javaProfile: 'default',
+                javaArgs: [flags.join('\n'), existing].filter(Boolean).join('\n')
+            }));
+        } catch (e) {
+            console.error(e);
+        }
+    };
+
     const handleSave = async () => {
         if (isInstanceBusy) {
             const message = t('instance_settings.busy_error', 'This instance is currently starting or running. Stop it before saving settings.');
@@ -96,7 +120,10 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
                 }
             }
 
-            await window.electronAPI.updateInstance(config.name, config);
+            const saveResult = await window.electronAPI.updateInstance(config.name, config);
+            if (saveResult && saveResult.success === false) {
+                throw new Error(saveResult.error || 'Unknown error');
+            }
             addNotification(t('settings.saved_success'), 'success');
             onSave(config);
             onClose();
@@ -485,10 +512,10 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
                                                 onChange={(e) => handleChange('javaProfile', e.target.value)}
                                                 className="w-full bg-card border border-border rounded p-3 text-sm focus:border-primary outline-none appearance-none cursor-pointer hover:bg-accent transition-colors"
                                             >
-                                                <option value="default">{t('common.disabled')} / Inherit Global</option>
-                                                <option value="performance">Performance (Aikar's Flags)</option>
-                                                <option value="low-end">Low-End PC (Aggressive GC)</option>
-                                                <option value="zgc">ZGC (Stable FPS - Java 17+)</option>
+                                                <option value="default">{t('instance_settings.java.profile_inherit', 'Use global setting')}</option>
+                                                {JAVA_PROFILE_OPTIONS.map((option) => (
+                                                    <option key={option.id} value={option.id}>{option.label}</option>
+                                                ))}
                                             </select>
                                             <div className="absolute inset-y-0 right-3 flex items-center pointer-events-none text-muted-foreground">
                                                 <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -498,6 +525,32 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
                                         </div>
                                         <p className="text-[10px] text-muted-foreground italic px-1">
                                             {t('instance_settings.java.profile_desc')}
+                                        </p>
+                                    </div>
+
+                                    <div className="space-y-2 mt-4">
+                                        <div className="flex items-center justify-between gap-2">
+                                            <label className="text-sm font-bold text-muted-foreground">{t('instance_settings.java.args_label', 'Custom Java arguments')}</label>
+                                            {config.javaProfile && config.javaProfile !== 'default' && (
+                                                <button
+                                                    type="button"
+                                                    onClick={copyProfileIntoArgs}
+                                                    className="text-xs text-primary hover:underline"
+                                                >
+                                                    {t('instance_settings.java.args_edit_template', 'Edit template as text')}
+                                                </button>
+                                            )}
+                                        </div>
+                                        <textarea
+                                            value={config.javaArgs || ''}
+                                            onChange={(e) => handleChange('javaArgs', e.target.value)}
+                                            placeholder="-XX:+UseG1GC -Dfile.encoding=UTF-8"
+                                            rows={4}
+                                            spellCheck={false}
+                                            className="w-full bg-card border border-border rounded p-3 font-mono text-xs focus:border-primary outline-none transition-colors placeholder:text-muted-foreground resize-y"
+                                        />
+                                        <p className="text-[10px] text-muted-foreground italic px-1">
+                                            {t('instance_settings.java.args_desc', 'Added at launch after the template, separated by spaces or new lines. Your arguments win on conflicts, -Xmx here overrides the memory fields. Use quotes for values with spaces.')}
                                         </p>
                                     </div>
                                 </div>
