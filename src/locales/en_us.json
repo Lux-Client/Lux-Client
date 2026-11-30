@@ -658,10 +658,11 @@
         "resolution": {
             "title": "Resolution",
             "width": "Width",
-            "height": "Height"
+            "height": "Height",
+            "row_desc": "Window size Minecraft starts with (width × height)."
         },
         "instance": {
-            "title": "Instance Creation",
+            "title": "Instances",
             "copy_settings": "Copy from Instance",
             "copy_settings_desc": "When making a new instance, automatically copy keybinds and options from another instance.",
             "source_instance": "Copy From",
@@ -679,9 +680,9 @@
             "external_paths_desc": "Add extra folders that Lux can use to store instances.",
             "external_paths_empty": "No external paths configured",
             "external_paths_exists": "This path is already configured",
-            "external_paths_label": "External Paths",
+            "external_paths_label": "Other Launcher Folders",
             "external_paths_placeholder": "Enter an external path",
-            "storage_path": "Storage Path",
+            "storage_path": "Instance Folder",
             "storage_path_desc": "Choose where Lux saves instances and worlds.",
             "storage_path_placeholder": "Select a storage path",
             "storage_path_reset": "Reset to default storage path"
@@ -703,9 +704,9 @@
             "minimize_to_tray": "Minimize to Tray",
             "minimize_to_tray_desc": "Hide the launcher to the system tray when closing or minimizing.",
             "focus_mode": "Focus Mode",
-            "focus_mode_desc": "Reduce clutter and hide non-essential UI elements.",
-            "minimal_mode": "Minimal Mode",
-            "minimal_mode_desc": "Simplify the interface for a lightweight experience."
+            "focus_mode_desc": "Disables resource-intensive UI elements like skin animations.",
+            "minimal_mode": "Minimize on game start",
+            "minimal_mode_desc": "Minimize the launcher to the taskbar when a game starts."
         },
         "cloud": {
             "title": "Cloud Backup Settings",
@@ -773,14 +774,14 @@
         },
         "compatibility": {
             "legacy_gpu": "Legacy GPU Support",
-            "legacy_gpu_desc": "Enable support for older graphics hardware.",
+            "legacy_gpu_desc": "Disables hardware acceleration. Enable this if you experience crashes or black screens. (Requires app restart)",
             "low_graphics": "Low Graphics Mode",
-            "low_graphics_desc": "Reduce visual effects for a smoother experience.",
+            "low_graphics_desc": "Disables resource-intensive 3D previews (e.g. skin preview) to improve performance on older hardware.",
             "restart_cancel": "Restart later",
             "restart_confirm": "Restart now",
             "restart_msg": "A restart is required to apply this change.",
             "restart_title": "Restart Required",
-            "title": "Compatibility Settings"
+            "title": "Compatibility"
         },
         "system": {
             "title": "Settings Categories",
@@ -788,7 +789,32 @@
             "search_placeholder": "Search categories (e.g. Java, Cloud, Update...)",
             "search_empty": "No categories found.",
             "search_placeholder_all": "Search all settings (e.g. Modrinth, Java, RAM...)",
-            "search_empty_all": "No settings match your search."
+            "search_empty_all": "No settings match your search.",
+            "account_cloud": "Account & Cloud",
+            "account_cloud_desc": "Lux account, cloud sync across your PCs and world backups.",
+            "advanced": "Maintenance",
+            "advanced_desc": "Reset and recovery tools for troubleshooting.",
+            "autosave": "Changes save automatically",
+            "extensions": "Extensions",
+            "extensions_desc": "Settings provided by your installed extensions.",
+            "general": "General",
+            "general_desc": "Language, start page, animations, sounds and window behavior.",
+            "group_account": "Account",
+            "group_launcher": "Launcher",
+            "group_minecraft": "Minecraft",
+            "group_system": "System",
+            "instances": "Instances",
+            "instances_desc": "Instance folder, other launchers and automatic mods.",
+            "launch": "Game Launch",
+            "launch_desc": "Java, memory, resolution and what happens while you play.",
+            "performance": "Performance & Compatibility",
+            "performance_desc": "Lighter UI for older PCs and fixes for graphics problems.",
+            "privacy": "Privacy & Remote Access",
+            "privacy_desc": "Usage data and access for the companion app.",
+            "saved": "Saved",
+            "search_short": "Search settings...",
+            "updates": "Updates",
+            "updates_desc": "Your Lux version and new releases."
         },
         "account_bg": {
             "title": "Background",
@@ -802,6 +828,30 @@
             "sync_failed": "Background sync failed",
             "synced": "Synced with your Lux account.",
             "sync_now": "Sync now"
+        },
+        "groups": {
+            "auto_list_desc": "Mods from Modrinth that get installed automatically.",
+            "auto_mods": "Automatic mods",
+            "auto_mods_desc": "Mods Lux adds to every new instance.",
+            "backup_desc": "Back up worlds to Google Drive or Dropbox.",
+            "compat_desc": "Only needed if the launcher crashes or stays black.",
+            "help": "Help",
+            "help_desc": "Show the guided tour again.",
+            "instances_desc": "Where instances live and which ones from other launchers show up.",
+            "java_desc": "Which Java runtime starts Minecraft.",
+            "language": "Language & start",
+            "language_desc": "Which language Lux uses and where it opens.",
+            "maintenance_desc": "Reset or remove Lux when something is broken.",
+            "memory_desc": "How much RAM Minecraft may use. Applies to all instances without their own value.",
+            "on_launch": "When the game starts",
+            "on_launch_desc": "What Lux does while you play.",
+            "performance": "Performance",
+            "performance_desc": "Make the launcher lighter on older PCs.",
+            "privacy_desc": "What Lux is allowed to send.",
+            "remote_desc": "Control Lux from the companion app.",
+            "update_desc": "Your Lux version and new releases.",
+            "window": "Look & behavior",
+            "window_desc": "Animations, sounds and what the window does when you close it."
         }
     },
     "extensions": {

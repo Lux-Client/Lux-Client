@@ -1,12 +1,13 @@
 import React from 'react';
 
-const ToggleBox = ({ checked, onChange, label, description, className = '' }: { checked: any; onChange: any; label?: any; description?: any; className?: string }) => {
+const ToggleBox = ({ checked, onChange, label, description, className = '', size = 'md' }: { checked: any; onChange: any; label?: any; description?: any; className?: string; size?: 'sm' | 'md' }) => {
+    const small = size === 'sm';
     return (
         <label className={`flex items-start justify-between group cursor-pointer gap-4 flex-wrap ${className}`}>
             {(label || description) && (
                 <div className="flex-1 min-w-[150px]">
-                    {label && <div className="font-medium text-foreground group-hover:text-primary transition-colors break-words">{label}</div>}
-                    {description && <div className="text-sm text-muted-foreground mt-1 leading-relaxed break-words">{description}</div>}
+                    {label && <div className={`${small ? 'text-sm ' : ''}font-medium text-foreground group-hover:text-primary transition-colors break-words`}>{label}</div>}
+                    {description && <div className={`${small ? 'text-xs' : 'text-sm'} text-muted-foreground mt-1 leading-relaxed break-words`}>{description}</div>}
                 </div>
             )}
             <div className="relative inline-flex items-center">

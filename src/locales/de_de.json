@@ -657,10 +657,11 @@
         "resolution": {
             "title": "Auflösung",
             "width": "Breite",
-            "height": "Höhe"
+            "height": "Höhe",
+            "row_desc": "Fenstergröße, mit der Minecraft startet (Breite × Höhe)."
         },
         "instance": {
-            "title": "Instanz-Erstellung",
+            "title": "Instanzen",
             "copy_settings": "Einstellungen von Instanz übernehmen",
             "copy_settings_desc": "Kopiert automatisch Tastenbelegungen und Optionen der gewählten Instanz, wenn du eine neue erstellst.",
             "source_instance": "Quellinstanz",
@@ -675,19 +676,19 @@
             "uninstall_modal_msg": "Möchtest du die Deinstallation von Lux jetzt wirklich starten? Der Launcher wird geschlossen.",
             "uninstall_confirm_btn": "Deinstallation starten",
             "uninstall_failed": "Die Deinstallation konnte nicht gestartet werden.",
-            "external_paths_desc": "Add extra folders that Lux can use to store instances.",
+            "external_paths_desc": "Zusätzliche Ordner mit Modrinth- oder CurseForge-Profilen, falls sie nicht am Standardort liegen.",
             "external_paths_empty": "No external paths configured",
             "external_paths_exists": "This path is already configured",
-            "external_paths_label": "External Paths",
+            "external_paths_label": "Ordner anderer Launcher",
             "external_paths_placeholder": "Enter an external path",
-            "storage_path": "Storage Path",
-            "storage_path_desc": "Choose where Lux saves instances and worlds.",
+            "storage_path": "Instanzordner",
+            "storage_path_desc": "Hier speichert Lux Instanzen und Welten. Leer lassen für den Standardordner.",
             "storage_path_placeholder": "Select a storage path",
             "storage_path_reset": "Reset to default storage path"
         },
         "integration": {
             "title": "Launcher-Integration",
-            "discord_rpc": "Discord RPC",
+            "discord_rpc": "Discord-Status",
             "discord_rpc_desc": "Zeige auf Discord, was du gerade spielst",
             "auto_logs": "Logs bei Absturz automatisch hochladen",
             "auto_logs_desc": "Lädt Logs bei Abstürzen automatisch zu mclo.gs hoch",
@@ -701,10 +702,10 @@
             "smart_log_analytics_desc": "Analysiert Abstürze automatisch und schlägt Lösungen vor.",
             "minimize_to_tray": "In den System-Tray minimieren",
             "minimize_to_tray_desc": "Versteckt den Launcher im System-Tray beim Schließen oder Minimieren.",
-            "focus_mode": "Focus Mode",
-            "focus_mode_desc": "Reduce clutter and hide non-essential UI elements.",
-            "minimal_mode": "Minimal Mode",
-            "minimal_mode_desc": "Simplify the interface for a lightweight experience."
+            "focus_mode": "Fokus-Modus",
+            "focus_mode_desc": "Schaltet aufwendige Elemente wie Skin-Animationen ab.",
+            "minimal_mode": "Beim Spielstart minimieren",
+            "minimal_mode_desc": "Minimiert den Launcher in die Taskleiste, sobald ein Spiel startet."
         },
         "cloud": {
             "title": "Cloud-Backup-Einstellungen",
@@ -771,15 +772,15 @@
             "search_failed": "Suche auf Modrinth fehlgeschlagen"
         },
         "compatibility": {
-            "legacy_gpu": "Legacy GPU Support",
-            "legacy_gpu_desc": "Enable support for older graphics hardware.",
-            "low_graphics": "Low Graphics Mode",
-            "low_graphics_desc": "Reduce visual effects for a smoother experience.",
+            "legacy_gpu": "Unterstützung für alte Grafikkarten",
+            "legacy_gpu_desc": "Schaltet die Hardware-Beschleunigung ab. Hilft bei Abstürzen oder schwarzem Bild. (Neustart nötig)",
+            "low_graphics": "Niedrige Grafik",
+            "low_graphics_desc": "Schaltet aufwendige 3D-Vorschauen (z. B. Skin-Vorschau) ab, damit ältere PCs flüssiger laufen.",
             "restart_cancel": "Restart later",
             "restart_confirm": "Restart now",
             "restart_msg": "A restart is required to apply this change.",
             "restart_title": "Restart Required",
-            "title": "Compatibility Settings"
+            "title": "Kompatibilität"
         },
         "system": {
             "title": "Einstellungen",
@@ -787,7 +788,32 @@
             "search_placeholder": "Kategorien suchen (z.B. Java, Cloud, Update...)",
             "search_empty": "Keine Kategorie gefunden.",
             "search_placeholder_all": "Alle Einstellungen durchsuchen (z. B. Modrinth, Java, RAM...)",
-            "search_empty_all": "Keine Einstellung passt zur Suche."
+            "search_empty_all": "Keine Einstellung passt zur Suche.",
+            "general": "Allgemein",
+            "general_desc": "Sprache, Startseite, Animationen, Sounds und Fensterverhalten.",
+            "performance": "Leistung & Kompatibilität",
+            "performance_desc": "Leichtere Oberfläche für ältere PCs und Hilfe bei Grafikproblemen.",
+            "launch": "Spielstart",
+            "launch_desc": "Java, Arbeitsspeicher, Auflösung und was beim Spielen passiert.",
+            "instances": "Instanzen",
+            "instances_desc": "Instanzordner, andere Launcher und automatische Mods.",
+            "account_cloud": "Konto & Cloud",
+            "account_cloud_desc": "Lux-Konto, Cloud-Sync zwischen deinen PCs und Welt-Backups.",
+            "privacy": "Datenschutz & Fernzugriff",
+            "privacy_desc": "Nutzungsdaten und Zugriff für die Companion-App.",
+            "updates": "Updates",
+            "updates_desc": "Deine Lux-Version und neue Releases.",
+            "advanced": "Wartung",
+            "advanced_desc": "Zurücksetzen und Reparieren, wenn etwas nicht mehr geht.",
+            "extensions": "Erweiterungen",
+            "extensions_desc": "Einstellungen deiner installierten Erweiterungen.",
+            "group_launcher": "Launcher",
+            "group_minecraft": "Minecraft",
+            "group_account": "Konto",
+            "group_system": "System",
+            "search_short": "Einstellungen suchen...",
+            "saved": "Gespeichert",
+            "autosave": "Wird automatisch gespeichert"
         },
         "account_bg": {
             "title": "Hintergrund",
@@ -801,6 +827,30 @@
             "sync_failed": "Hintergrund-Sync fehlgeschlagen",
             "synced": "Mit deinem Lux-Konto synchronisiert.",
             "sync_now": "Jetzt synchronisieren"
+        },
+        "groups": {
+            "language": "Sprache & Start",
+            "language_desc": "Welche Sprache Lux nutzt und wo es startet.",
+            "window": "Aussehen & Verhalten",
+            "window_desc": "Animationen, Sounds und was das Fenster beim Schließen macht.",
+            "help": "Hilfe",
+            "help_desc": "Die geführte Tour noch einmal zeigen.",
+            "java_desc": "Mit welcher Java-Version Minecraft startet.",
+            "memory_desc": "Wie viel RAM Minecraft nutzen darf. Gilt für alle Instanzen ohne eigenen Wert.",
+            "on_launch": "Beim Spielstart",
+            "on_launch_desc": "Was Lux macht, während du spielst.",
+            "instances_desc": "Wo Instanzen liegen und welche aus anderen Launchern angezeigt werden.",
+            "auto_mods": "Automatische Mods",
+            "auto_mods_desc": "Mods, die Lux zu jeder neuen Instanz hinzufügt.",
+            "auto_list_desc": "Mods von Modrinth, die automatisch installiert werden.",
+            "performance": "Leistung",
+            "performance_desc": "Den Launcher auf älteren PCs entlasten.",
+            "compat_desc": "Nur nötig, wenn der Launcher abstürzt oder schwarz bleibt.",
+            "backup_desc": "Welten bei Google Drive oder Dropbox sichern.",
+            "privacy_desc": "Was Lux senden darf.",
+            "remote_desc": "Lux über die Companion-App steuern.",
+            "update_desc": "Deine Lux-Version und neue Releases.",
+            "maintenance_desc": "Lux zurücksetzen oder entfernen, wenn etwas kaputt ist."
         }
     },
     "extensions": {

@@ -82,6 +82,32 @@ class ExtensionSettingsBoundary extends React.Component<{ children: React.ReactN
     }
 }
 
+// Older links (e.g. from the top bar or extensions) still use the previous category ids.
+const LEGACY_SETTINGS_CATEGORIES: Record<string, string> = {
+    experience: 'general',
+    minecraft: 'launch',
+    automation: 'instances',
+    cloud: 'updates',
+    advanced: 'maintenance'
+};
+
+// One titled block of settings. Every direct child of the content is one row, so rows
+// are separated evenly and the settings search can hide them one by one.
+const SettingsGroup = ({ icon: Icon, title, description, children }: { icon: any; title: React.ReactNode; description?: React.ReactNode; children: React.ReactNode }) => (
+    <Card className="bg-card/60">
+        <CardHeader className="pb-3">
+            <CardTitle className="flex items-center gap-2 text-sm">
+                <Icon className="h-4 w-4 text-primary" />
+                {title}
+            </CardTitle>
+            {description && <p className="text-xs text-muted-foreground">{description}</p>}
+        </CardHeader>
+        <CardContent className="divide-y divide-border/60 [&>[hidden]]:!hidden [&>*]:py-4 [&>*:first-child]:pt-1 [&>*:last-child]:pb-0">
+            {children}
+        </CardContent>
+    </Card>
+);
+
 function Settings({ mode = 'default', onRestartGuide = null, onClose = null, disableClose = false }) {
     const { t, i18n } = useTranslation();
     const { addNotification } = useNotification();
@@ -197,12 +223,17 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
     const [downloadedFilePath, setDownloadedFilePath] = useState(null);
     const [testVersion, setTestVersion] = useState('');
     const [showAdvancedSettings, setShowAdvancedSettings] = useState(false);
-    const [activeSettingsTab, setActiveSettingsTab] = useState('experience');
+    const [activeSettingsTab, setActiveSettingsTab] = useState('general');
+    const [justSaved, setJustSaved] = useState(false);
+    const justSavedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    useEffect(() => () => {
+        if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current);
+    }, []);
 
     useEffect(() => {
         const openCategory = (event) => {
             const category = event?.detail?.category;
-            if (typeof category === 'string' && category) setActiveSettingsTab(category);
+            if (typeof category === 'string' && category) setActiveSettingsTab(LEGACY_SETTINGS_CATEGORIES[category] || category);
         };
         window.addEventListener('lux:open-settings-category', openCategory);
         return () => window.removeEventListener('lux:open-settings-category', openCategory);
@@ -322,13 +353,13 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
     }, []);
 
     useEffect(() => {
-        if (activeSettingsTab === 'minecraft' && !loadedTabDataRef.current.minecraft) {
+        if ((activeSettingsTab === 'launch' || activeSettingsTab === 'instances') && !loadedTabDataRef.current.minecraft) {
             loadedTabDataRef.current.minecraft = true;
             loadInstances();
             loadJavaRuntimes();
         }
 
-        if (activeSettingsTab === 'cloud' && !loadedTabDataRef.current.cloud) {
+        if (activeSettingsTab === 'account' && !loadedTabDataRef.current.cloud) {
             loadedTabDataRef.current.cloud = true;
             loadCloudStatus();
         }
@@ -459,6 +490,9 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
 
             initialSettingsRef.current = newSettings;
             hasUnsavedChanges.current = false;
+            setJustSaved(true);
+            if (justSavedTimerRef.current) clearTimeout(justSavedTimerRef.current);
+            justSavedTimerRef.current = setTimeout(() => setJustSaved(false), 1800);
             if (!silent) {
                 addNotification(t('settings.saved_success'), 'success');
             }
@@ -559,10 +593,6 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
         const currentPaths = normalizeExternalLauncherPaths(settings.externalLauncherPaths);
         const nextPaths = currentPaths.filter((entry) => entry !== pathToRemove);
         handleChange('externalLauncherPaths', nextPaths);
-    };
-
-    const handleManualSave = () => {
-        saveSettings(settings, false);
     };
 
     const handleRestartGuideNow = () => {
@@ -746,56 +776,86 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
 
     const settingsSections = React.useMemo(() => ([
         {
-            id: 'experience',
-            label: t('settings.system.experience', 'Experience'),
-            description: t('settings.system.experience_desc', 'Navigation, language, guides and UI behavior.'),
+            id: 'general',
+            group: 'launcher',
+            label: t('settings.system.general', 'General'),
+            description: t('settings.system.general_desc', 'Language, start page, animations, sounds and window behavior.'),
             icon: Settings2,
-            keywords: ['language', 'startup', 'guide', 'animation', 'ui', 'experience', 'sound', 'audio', 'volume']
+            keywords: ['language', 'sprache', 'startup', 'start page', 'guide', 'animation', 'ui', 'sound', 'audio', 'volume', 'tray']
         },
         {
-            id: 'minecraft',
-            label: t('settings.system.minecraft', 'Minecraft'),
-            description: t('settings.system.minecraft_desc', 'Java, memory, resolution and instance handling.'),
-            icon: Cpu,
-            keywords: ['java', 'ram', 'memory', 'resolution', 'instance', 'runtime']
-        },
-        {
-            id: 'automation',
-            label: t('settings.system.automation', 'Automation'),
-            description: t('settings.system.automation_desc', 'Integrations, auto-install and compatibility toggles.'),
+            id: 'performance',
+            group: 'launcher',
+            label: t('settings.system.performance', 'Performance & Compatibility'),
+            description: t('settings.system.performance_desc', 'Lighter UI for older PCs and fixes for graphics problems.'),
             icon: Zap,
-            keywords: ['discord', 'logs', 'mods', 'compatibility', 'optimization', 'automation']
+            keywords: ['performance', 'focus', 'low graphics', 'gpu', 'legacy', 'compatibility', 'black screen', 'crash']
+        },
+        {
+            id: 'launch',
+            group: 'minecraft',
+            label: t('settings.system.launch', 'Game Launch'),
+            description: t('settings.system.launch_desc', 'Java, memory, resolution and what happens while you play.'),
+            icon: Play,
+            keywords: ['java', 'ram', 'memory', 'speicher', 'resolution', 'runtime', 'discord', 'logs', 'minimal']
+        },
+        {
+            id: 'instances',
+            group: 'minecraft',
+            label: t('settings.system.instances', 'Instances'),
+            description: t('settings.system.instances_desc', 'Instance folder, other launchers and automatic mods.'),
+            icon: FolderOpen,
+            keywords: ['instance', 'folder', 'modrinth', 'curseforge', 'mods', 'auto install', 'optimization']
         },
         {
             id: 'account',
-            label: t('settings.system.account', 'Lux Account'),
-            description: t('settings.system.account_desc', 'Optional Lux account and cloud sync across your PCs.'),
+            group: 'account',
+            label: t('settings.system.account_cloud', 'Account & Cloud'),
+            description: t('settings.system.account_cloud_desc', 'Lux account, cloud sync across your PCs and world backups.'),
             icon: UserCircle2,
-            keywords: ['account', 'lux', 'login', 'sign in', 'cloud sync', 'devices', 'storage', 'quota', 'background', 'hintergrund']
+            keywords: ['account', 'lux', 'login', 'sign in', 'cloud', 'sync', 'devices', 'storage', 'quota', 'background', 'hintergrund', 'backup', 'drive', 'dropbox']
         },
         {
-            id: 'cloud',
-            label: t('settings.system.cloud', 'Cloud & Updates'),
-            description: t('settings.system.cloud_desc', 'Backups, sync providers and software updates.'),
-            icon: Cloud,
-            keywords: ['backup', 'cloud', 'update', 'release', 'version', 'sync']
+            id: 'privacy',
+            group: 'account',
+            label: t('settings.system.privacy', 'Privacy & Remote Access'),
+            description: t('settings.system.privacy_desc', 'Usage data and access for the companion app.'),
+            icon: Shield,
+            keywords: ['privacy', 'datenschutz', 'analytics', 'remote', 'companion', 'token', 'lan']
         },
         {
-            id: 'advanced',
+            id: 'updates',
+            group: 'system',
+            label: t('settings.system.updates', 'Updates'),
+            description: t('settings.system.updates_desc', 'Your Lux version and new releases.'),
+            icon: RefreshCw,
+            keywords: ['update', 'release', 'version', 'changelog']
+        },
+        {
+            id: 'maintenance',
+            group: 'system',
             label: t('settings.system.advanced', 'Maintenance'),
             description: t('settings.system.advanced_desc', 'Reset and recovery tools for troubleshooting.'),
             icon: FlaskConical,
-            keywords: ['advanced', 'maintenance', 'reset', 'troubleshooting', 'factory']
+            keywords: ['advanced', 'maintenance', 'reset', 'troubleshooting', 'factory', 'uninstall']
         },
         // Only offered once an extension actually registers settings, so the tab never sits empty.
         ...(extensionSettings.length > 0 ? [{
             id: 'extensions',
+            group: 'system',
             label: t('settings.system.extensions', 'Extensions'),
             description: t('settings.system.extensions_desc', 'Settings provided by your installed extensions.'),
             icon: Puzzle,
             keywords: ['extension', 'extensions', 'plugin', 'addon', ...extensionSettings.map((section) => String(section.extensionId))]
         }] : [])
     ]), [t, extensionSettings]);
+
+    const settingsGroupLabels = React.useMemo(() => ({
+        launcher: t('settings.system.group_launcher', 'Launcher'),
+        minecraft: t('settings.system.group_minecraft', 'Minecraft'),
+        account: t('settings.system.group_account', 'Account'),
+        system: t('settings.system.group_system', 'System')
+    }), [t]);
 
     // Extensions register per section; group them so each extension gets one labelled block.
     const extensionSettingGroups = React.useMemo(() => {
@@ -819,6 +879,7 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
     const [settingsMatchCounts, setSettingsMatchCounts] = useState<Record<string, number>>({});
 
     const settingsSearchActive = settingsSearch.trim().length > 0;
+    const activeSection = settingsSections.find((section) => section.id === activeSettingsTab);
 
     const filteredSettingsSections = React.useMemo(() => {
         const query = settingsSearch.trim().toLowerCase();
@@ -889,48 +950,64 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                     onClick={(event) => event.stopPropagation()}
                 >
                 <Tabs value={activeSettingsTab} onValueChange={setActiveSettingsTab} className="flex h-full w-full min-h-0">
-                    <aside className="flex w-[320px] shrink-0 flex-col gap-4 border-r border-border/80 bg-card/50 p-4">
+                    <aside className="flex w-[264px] shrink-0 flex-col gap-3 border-r border-border/80 bg-card/40 p-3">
                         <Button
-                            variant="outline"
+                            variant="ghost"
                             size="sm"
                             onClick={handleOverlayClose}
                             disabled={disableClose}
-                            className="h-9 w-full justify-start gap-2 border-border/80 bg-background/70"
+                            className="h-8 w-full justify-start gap-2 text-muted-foreground hover:text-foreground"
                         >
                             <ArrowLeft className="h-4 w-4" />
                             <span>{t('common.back', 'Back')}</span>
                         </Button>
-                        <div>
-                            <p className="text-sm font-semibold text-foreground">{t('settings.system.title', 'Settings Categories')}</p>
-                            <p className="text-xs text-muted-foreground">{t('settings.system.subtitle', 'Select a category on the left to view matching entries on the right.')}</p>
+                        <div className="relative">
+                            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+                            <Input
+                                value={settingsSearch}
+                                onChange={(event) => setSettingsSearch(event.target.value)}
+                                placeholder={t('settings.system.search_short', 'Search settings...')}
+                                className="h-9 pl-8 pr-8"
+                            />
+                            {settingsSearchActive && (
+                                <button
+                                    type="button"
+                                    aria-label={t('common.clear', 'Clear')}
+                                    onClick={() => setSettingsSearch('')}
+                                    className="absolute right-2 top-1/2 -translate-y-1/2 rounded p-0.5 text-muted-foreground hover:text-foreground"
+                                >
+                                    <X className="h-3.5 w-3.5" />
+                                </button>
+                            )}
                         </div>
-                        <Input
-                            value={settingsSearch}
-                            onChange={(event) => setSettingsSearch(event.target.value)}
-                            placeholder={t('settings.system.search_placeholder_all', 'Search all settings (e.g. Modrinth, Java, RAM...)')}
-                            className="h-9"
-                        />
 
                         {filteredSettingsSections.length > 0 ? (
-                            <TabsList className="h-auto w-full flex-col items-stretch gap-2 bg-transparent p-0">
-                                {filteredSettingsSections.map((section) => {
+                            <TabsList className="h-auto w-full flex-col items-stretch gap-0.5 overflow-y-auto bg-transparent p-0 custom-scrollbar">
+                                {filteredSettingsSections.map((section, index) => {
                                     const Icon = section.icon;
+                                    const startsGroup = index === 0 || filteredSettingsSections[index - 1].group !== section.group;
                                     return (
-                                        <TabsTrigger
-                                            key={section.id}
-                                            value={section.id}
-                                            className="h-auto w-full justify-start rounded-xl border border-border/70 bg-background/70 px-3 py-2 text-left data-[state=active]:border-primary/40 data-[state=active]:bg-primary/10"
-                                        >
-                                            <div className="flex w-full items-start gap-2">
-                                                <Icon className="mt-0.5 h-4 w-4 shrink-0 text-muted-foreground" />
-                                                <p className="text-sm font-medium text-foreground">{section.label}</p>
-                                                {settingsSearchActive && (settingsMatchCounts[section.id] || 0) > 0 && (
-                                                    <span className="ml-auto shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
-                                                        {settingsMatchCounts[section.id]}
-                                                    </span>
-                                                )}
-                                            </div>
-                                        </TabsTrigger>
+                                        <React.Fragment key={section.id}>
+                                            {startsGroup && (
+                                                <p className={`px-2.5 pb-1 text-[10px] font-semibold uppercase tracking-[0.16em] text-muted-foreground/80 ${index === 0 ? 'pt-1' : 'pt-4'}`}>
+                                                    {settingsGroupLabels[section.group]}
+                                                </p>
+                                            )}
+                                            <TabsTrigger
+                                                value={section.id}
+                                                className="h-auto w-full justify-start rounded-lg border border-transparent px-2.5 py-2 text-left text-muted-foreground hover:bg-accent/40 hover:text-foreground data-[state=active]:border-primary/30 data-[state=active]:bg-primary/10 data-[state=active]:text-foreground data-[state=active]:shadow-none"
+                                            >
+                                                <div className="flex w-full items-center gap-2.5">
+                                                    <Icon className={`h-4 w-4 shrink-0 ${activeSettingsTab === section.id ? 'text-primary' : ''}`} />
+                                                    <span className="truncate text-sm font-medium">{section.label}</span>
+                                                    {settingsSearchActive && (settingsMatchCounts[section.id] || 0) > 0 && (
+                                                        <span className="ml-auto shrink-0 rounded-full bg-primary/15 px-1.5 py-0.5 text-[10px] font-semibold text-primary">
+                                                            {settingsMatchCounts[section.id]}
+                                                        </span>
+                                                    )}
+                                                </div>
+                                            </TabsTrigger>
+                                        </React.Fragment>
                                     );
                                 })}
                             </TabsList>
@@ -943,28 +1020,29 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                     </aside>
 
                     <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                        <div className="flex items-start justify-between gap-4 border-b border-border/80 px-5 py-4">
+                        <div className="flex items-start justify-between gap-4 border-b border-border/80 px-6 py-4">
                             <div className="min-w-0">
-                                <h1 className="text-lg font-semibold tracking-tight text-foreground">{t('settings.title')}</h1>
-                                <p className="text-sm text-muted-foreground">{t('settings.desc')}</p>
+                                <h1 className="text-lg font-semibold tracking-tight text-foreground">
+                                    {activeSection?.label || t('settings.title')}
+                                </h1>
+                                <p className="text-sm text-muted-foreground">
+                                    {activeSection?.description || t('settings.desc')}
+                                </p>
                             </div>
-                            <Button onClick={handleManualSave} size="sm" className="shrink-0">
-                                <Save />
-                                <span>{t('settings.save_btn')}</span>
-                            </Button>
+                            <span
+                                className={`mt-1 inline-flex shrink-0 items-center gap-1.5 rounded-full px-2.5 py-1 text-xs transition-colors ${justSaved ? 'bg-emerald-500/15 text-emerald-500' : 'text-muted-foreground'}`}
+                                aria-live="polite"
+                            >
+                                {justSaved ? <Check className="h-3.5 w-3.5" /> : <Save className="h-3.5 w-3.5" />}
+                                {justSaved
+                                    ? t('settings.system.saved', 'Saved')
+                                    : t('settings.system.autosave', 'Changes save automatically')}
+                            </span>
                         </div>
 
                         <div ref={settingsBodyRef} className="flex-1 min-h-0 overflow-y-auto p-4 md:p-5 custom-scrollbar">
-                            <TabsContent value="experience" className="mt-0 space-y-5" data-settings-section="experience" {...(settingsSearchActive ? { forceMount: true } : {})}>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Settings2 className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.general.title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-5">
+                            <TabsContent value="general" className="mt-0 space-y-4" data-settings-section="general" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                <SettingsGroup icon={Globe} title={t('settings.groups.language', 'Language & start')} description={t('settings.groups.language_desc', 'Which language Lux uses and where it opens.')}>
                             {!isClientSettings && (
                                 <div className="flex items-center justify-between gap-4 flex-wrap">
                                     <div className="flex-1 min-w-[200px]">
@@ -1015,9 +1093,6 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </div>
                                 </div>
                             )}
-
-                            {!isClientSettings && <Separator />}
-
                             <div className="flex items-center justify-between gap-4 flex-wrap">
                                 <div className="flex-1 min-w-[200px]">
                                     <Label className="text-foreground">{t('settings.general.language')}</Label>
@@ -1052,12 +1127,10 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </SelectContent>
                                 </Select>
                             </div>
-
-                            <Separator />
-
+                                </SettingsGroup>
+                                <SettingsGroup icon={Settings2} title={t('settings.groups.window', 'Look & behavior')} description={t('settings.groups.window_desc', 'Animations, sounds and what the window does when you close it.')}>
                             <div className="space-y-4">
-                                <ToggleBox
-                                    checked={settings.pageAnimationsEnabled !== false}
+                                <ToggleBox                                    size="sm"                                    checked={settings.pageAnimationsEnabled !== false}
                                     onChange={(val) => handleChange('pageAnimationsEnabled', val)}
                                     label={t('settings.general.animations.title', 'Page Animations')}
                                     description={t('settings.general.animations.desc', 'Animate page and tab switches instead of switching instantly.')}
@@ -1093,12 +1166,8 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </div>
                                 )}
                             </div>
-
-                            <Separator />
-
                             <div className="space-y-4">
-                                <ToggleBox
-                                    checked={settings.soundEffectsEnabled || false}
+                                <ToggleBox                                    size="sm"                                    checked={settings.soundEffectsEnabled || false}
                                     onChange={(val) => handleChange('soundEffectsEnabled', val)}
                                     label={t('settings.general.sound.title', 'Sound Effects')}
                                     description={t('settings.general.sound.desc', 'Play short sound effects for clicks and notifications across the launcher.')}
@@ -1122,7 +1191,13 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </div>
                                 )}
                             </div>
-
+                            <ToggleBox                                                                size="sm"                                                                checked={settings.minimizeToTray || false}
+                                onChange={(val) => handleChange('minimizeToTray', val)}
+                                label={t('settings.integration.minimize_to_tray', 'Minimize to Tray')}
+                                description={t('settings.integration.minimize_to_tray_desc', 'Hide the launcher to the system tray when closing or minimizing.')}
+                            />
+                                </SettingsGroup>
+                                <SettingsGroup icon={Compass} title={t('settings.groups.help', 'Help')} description={t('settings.groups.help_desc', 'Show the guided tour again.')}>
                             <div className="flex items-center justify-between gap-4 flex-wrap">
                                 <div className="flex-1 min-w-[200px]">
                                     <Label className="text-foreground">{t('guide.restart_guide')}</Label>
@@ -1138,88 +1213,8 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     {t('guide.restart_guide')}
                                 </Button>
                             </div>
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Shield className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.privacy.title', 'Privacy')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-0">
-                            <ToggleBox
-                                checked={settings.analyticsEnabled !== false}
-                                onChange={(val) => handleChange('analyticsEnabled', val)}
-                                label={t('settings.privacy.analytics_toggle', 'Share anonymous usage data')}
-                                description={t('settings.privacy.analytics_toggle_desc', 'Lets Lux count active players and downloads (e.g. whether you\'re currently playing, and what you download). Turn this off to stop sending that data entirely.')}
-                            />
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Globe className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.remote.title', 'Remote access')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-0">
-                            <ToggleBox
-                                checked={remoteConfig.enabled === true}
-                                onChange={(val) => updateRemoteConfig({ enabled: val })}
-                                label={t('settings.remote.enable_toggle', 'Allow companion app access')}
-                                description={t('settings.remote.enable_toggle_desc', 'Lets a paired companion app control instances and servers over a local connection. Off by default because it exposes server consoles and files.')}
-                            />
-
-                            {remoteConfig.enabled && (
-                                <>
-                                    <ToggleBox
-                                        checked={remoteConfig.allowLan === true}
-                                        onChange={(val) => updateRemoteConfig({ allowLan: val })}
-                                        label={t('settings.remote.lan_toggle', 'Reachable from your local network')}
-                                        description={t('settings.remote.lan_toggle_desc', 'Off: only apps on this computer can connect. On: any device on your network can reach the bridge. Only enable this on networks you trust.')}
-                                    />
-
-                                    {remoteConfig.allowLan && remoteConfig.addresses?.length > 0 && (
-                                        <p className="text-xs text-muted-foreground pt-1">
-                                            {t('settings.remote.addresses', 'Reachable at')}:{' '}
-                                            <span className="font-mono">
-                                                {remoteConfig.addresses.map((addr) => `${addr}:${remoteConfig.port}`).join(', ')}
-                                            </span>
-                                        </p>
-                                    )}
-
-                                    <Separator className="my-4" />
-
-                                    <div className="flex items-center justify-between gap-4 flex-wrap">
-                                        <div className="flex-1 min-w-[200px]">
-                                            <Label className="text-foreground">{t('settings.remote.token', 'Pairing token')}</Label>
-                                            <p className="text-xs text-muted-foreground mt-1">
-                                                {t('settings.remote.token_desc', 'Required by the companion app to connect. Treat it like a password.')}
-                                            </p>
-                                            {remoteToken && (
-                                                <p className="text-xs font-mono mt-2 break-all select-all">{remoteToken}</p>
-                                            )}
-                                        </div>
-                                        <div className="flex gap-2">
-                                            <Button variant="outline" size="sm" onClick={handleShowRemoteToken}>
-                                                {remoteToken
-                                                    ? t('settings.remote.hide_token', 'Hide')
-                                                    : t('settings.remote.show_token', 'Show')}
-                                            </Button>
-                                            <Button variant="outline" size="sm" onClick={handleRegenerateRemoteToken}>
-                                                <RefreshCw className="h-3.5 w-3.5" />
-                                                {t('settings.remote.regenerate_token', 'Regenerate')}
-                                            </Button>
-                                        </div>
-                                    </div>
-                                </>
-                            )}
-                        </CardContent>
-                    </Card>
-                        </TabsContent>
+                                </SettingsGroup>
+                            </TabsContent>
 
                     <Dialog open={showJavaModal} onOpenChange={setShowJavaModal}>
                         <DialogContent>
@@ -1247,16 +1242,8 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                             </DialogFooter>
                         </DialogContent>
                     </Dialog>
-
-                    <TabsContent value="minecraft" className="mt-0 space-y-5" data-settings-section="minecraft" {...(settingsSearchActive ? { forceMount: true } : {})}>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Cpu className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.java.title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-4">
+                            <TabsContent value="launch" className="mt-0 space-y-4" data-settings-section="launch" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                <SettingsGroup icon={Cpu} title={t('settings.java.title', 'Java')} description={t('settings.groups.java_desc', 'Which Java runtime starts Minecraft.')}>
                             <div>
                                 <Label className="mb-2 block">{t('settings.java.path')}</Label>
                                 <div className="flex gap-2">
@@ -1301,7 +1288,6 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
 
                             {installedRuntimes.length > 0 && (
                                 <>
-                                    <Separator />
                                     <div>
                                         <div className="flex items-center justify-between mb-3">
                                             <Label>{t('settings.java.installed_versions')}</Label>
@@ -1351,17 +1337,8 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </div>
                                 </>
                             )}
-                        </CardContent>
-                    </Card>
-
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <HardDrive className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.memory.title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-5">
+                                </SettingsGroup>
+                                <SettingsGroup icon={HardDrive} title={t('settings.memory.title', 'Memory')} description={t('settings.groups.memory_desc', 'How much RAM Minecraft may use. Applies to all instances without their own value.')}>
                             <div>
                                 <Label className="mb-2 block">{t('settings.memory.java_profile')}</Label>
                                 <Select
@@ -1418,49 +1395,54 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     <span>16 GB</span>
                                 </div>
                             </div>
-                        </CardContent>
-                    </Card>
+                                </SettingsGroup>
+                                <SettingsGroup icon={Play} title={t('settings.groups.on_launch', 'When the game starts')} description={t('settings.groups.on_launch_desc', 'What Lux does while you play.')}>
+                                    <div className="flex items-center justify-between gap-4 flex-wrap">
+                                        <div className="flex-1 min-w-[200px]">
+                                            <Label className="text-foreground">{t('settings.resolution.title')}</Label>
+                                            <p className="text-xs text-muted-foreground mt-1">{t('settings.resolution.row_desc', 'Window size Minecraft starts with (width × height).')}</p>
+                                        </div>
+                                        <div className="flex items-center gap-2">
+                                            <Input
+                                                type="number"
+                                                aria-label={t('settings.resolution.width')}
+                                                value={settings.resolutionWidth}
+                                                onChange={(e) => handleChange('resolutionWidth', parseInt(e.target.value) || 0)}
+                                                className="w-24 font-mono"
+                                            />
+                                            <span className="text-muted-foreground">×</span>
+                                            <Input
+                                                type="number"
+                                                aria-label={t('settings.resolution.height')}
+                                                value={settings.resolutionHeight}
+                                                onChange={(e) => handleChange('resolutionHeight', parseInt(e.target.value) || 0)}
+                                                className="w-24 font-mono"
+                                            />
+                                        </div>
+                                    </div>
+                            {window.electronAPI && window.electronAPI.platform === 'win32' && (
+                                <ToggleBox                                                                        size="sm"                                                                        checked={settings.minimalMode || false}
+                                    onChange={(val) => handleChange('minimalMode', val)}
+                                    label={t('settings.integration.minimal_mode', 'Minimal Mode')}
+                                    description={t('settings.integration.minimal_mode_desc', 'Automatically minimize the launcher to the taskbar when a game starts.')}
+                                />
+                            )}
+                            <ToggleBox                                size="sm"                                checked={settings.enableDiscordRPC}
+                                onChange={(val) => handleChange('enableDiscordRPC', val)}
+                                label={t('settings.integration.discord_rpc')}
+                                description={t('settings.integration.discord_rpc_desc')}
+                            />
+                            <ToggleBox                                                                size="sm"                                                                checked={settings.autoUploadLogs || false}
+                                onChange={(val) => handleChange('autoUploadLogs', val)}
+                                label={t('settings.integration.auto_logs')}
+                                description={t('settings.integration.auto_logs_desc')}
+                            />
+                                </SettingsGroup>
+                            </TabsContent>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Monitor className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.resolution.title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent>
-                            <div className="grid grid-cols-2 gap-6">
-                                <div>
-                                    <Label className="mb-2 block">{t('settings.resolution.width')}</Label>
-                                    <Input
-                                        type="number"
-                                        value={settings.resolutionWidth}
-                                        onChange={(e) => handleChange('resolutionWidth', parseInt(e.target.value) || 0)}
-                                        className="font-mono"
-                                    />
-                                </div>
-                                <div>
-                                    <Label className="mb-2 block">{t('settings.resolution.height')}</Label>
-                                    <Input
-                                        type="number"
-                                        value={settings.resolutionHeight}
-                                        onChange={(e) => handleChange('resolutionHeight', parseInt(e.target.value) || 0)}
-                                        className="font-mono"
-                                    />
-                                </div>
-                            </div>
-                        </CardContent>
-                    </Card>
-
-                    {!isClientSettings && (
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2">
-                                    <Globe className="h-4 w-4 text-muted-foreground" />
-                                    {t('settings.instance.title')}
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
+                            <TabsContent value="instances" className="mt-0 space-y-4" data-settings-section="instances" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                {!isClientSettings && (
+                                <SettingsGroup icon={FolderOpen} title={t('settings.instance.title', 'Instances')} description={t('settings.groups.instances_desc', 'Where instances live and which ones from other launchers show up.')}>
                                 <div>
                                     <Label className="mb-2 block">{t('settings.instance.storage_path', 'Instance Folder')}</Label>
                                     <div className="flex flex-col gap-2 sm:flex-row">
@@ -1489,7 +1471,6 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </p>
                                 </div>
 
-                                <Separator />
 
                                 <div>
                                     <Label className="mb-2 block">{t('settings.instance.external_paths_label', 'External Launcher Paths')}</Label>
@@ -1534,25 +1515,21 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </div>
                                 </div>
 
-                                <Separator />
 
-                                <ToggleBox
-                                    checked={settings.copySettingsEnabled || false}
+                                <ToggleBox                                    size="sm"                                    checked={settings.copySettingsEnabled || false}
                                     onChange={(val) => handleChange('copySettingsEnabled', val)}
                                     label={t('settings.instance.copy_settings')}
                                     description={t('settings.instance.copy_settings_desc')}
                                 />
 
-                                <ToggleBox
-                                    className="pt-4 border-t border-border"
+                                <ToggleBox                                    size="sm"                                    className="pt-4 border-t border-border"
                                     checked={settings.showModrinthInstancesInLibrary !== false}
                                     onChange={(val) => handleChange('showModrinthInstancesInLibrary', val)}
                                     label={t('settings.instance.show_modrinth_instances')}
                                     description={t('settings.instance.show_modrinth_instances_desc')}
                                 />
 
-                                <ToggleBox
-                                    className="pt-4 border-t border-border"
+                                <ToggleBox                                    size="sm"                                    className="pt-4 border-t border-border"
                                     checked={settings.showCurseforgeInstancesInLibrary !== false}
                                     onChange={(val) => handleChange('showCurseforgeInstancesInLibrary', val)}
                                     label={t('settings.instance.show_curseforge_instances')}
@@ -1577,89 +1554,22 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                         </Select>
                                     </div>
                                 )}
-                            </CardContent>
-                        </Card>
-                    )}
-                    </TabsContent>
-
-                    <TabsContent value="automation" className="mt-0 space-y-5" data-settings-section="automation" {...(settingsSearchActive ? { forceMount: true } : {})}>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Zap className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.integration.title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-0">
-                            <ToggleBox
-                                checked={settings.enableDiscordRPC}
-                                onChange={(val) => handleChange('enableDiscordRPC', val)}
-                                label={t('settings.integration.discord_rpc')}
-                                description={t('settings.integration.discord_rpc_desc')}
-                            />
-                            <ToggleBox
-                                className="mt-4 pt-4 border-t border-border"
-                                checked={settings.autoUploadLogs || false}
-                                onChange={(val) => handleChange('autoUploadLogs', val)}
-                                label={t('settings.integration.auto_logs')}
-                                description={t('settings.integration.auto_logs_desc')}
-                            />
-                            <ToggleBox
-                                className="mt-4 pt-4 border-t border-border"
-                                checked={settings.showDisabledFeatures || false}
-                                onChange={(val) => handleChange('showDisabledFeatures', val)}
-                                label={t('settings.integration.disabled_features')}
-                                description={t('settings.integration.disabled_features_desc')}
-                            />
-                            <ToggleBox
-                                className="mt-4 pt-4 border-t border-border"
-                                checked={settings.focusMode || false}
-                                onChange={(val) => handleChange('focusMode', val)}
-                                label={t('settings.integration.focus_mode', 'Focus Mode')}
-                                description={t('settings.integration.focus_mode_desc', 'Disables resource-intensive UI elements like skin animations.')}
-                            />
-                            <ToggleBox
-                                className="mt-4 pt-4 border-t border-border"
-                                checked={settings.minimizeToTray || false}
-                                onChange={(val) => handleChange('minimizeToTray', val)}
-                                label={t('settings.integration.minimize_to_tray', 'Minimize to Tray')}
-                                description={t('settings.integration.minimize_to_tray_desc', 'Hide the launcher to the system tray when closing or minimizing.')}
-                            />
-                            {window.electronAPI && window.electronAPI.platform === 'win32' && (
-                                <ToggleBox
-                                    className="mt-4 pt-4 border-t border-border"
-                                    checked={settings.minimalMode || false}
-                                    onChange={(val) => handleChange('minimalMode', val)}
-                                    label={t('settings.integration.minimal_mode', 'Minimal Mode')}
-                                    description={t('settings.integration.minimal_mode_desc', 'Automatically minimize the launcher to the taskbar when a game starts.')}
-                                />
-                            )}
-                            <ToggleBox
-                                className="mt-4 pt-4 border-t border-border"
-                                checked={settings.optimization || false}
+                                </SettingsGroup>
+                                )}
+                                <SettingsGroup icon={Download} title={t('settings.groups.auto_mods', 'Automatic mods')} description={t('settings.groups.auto_mods_desc', 'Mods Lux adds to every new instance.')}>
+                            <ToggleBox                                                                size="sm"                                                                checked={settings.optimization || false}
                                 onChange={(val) => handleChange('optimization', val)}
                                 label={'Enable Optimization Mods'}
                                 description={t('settings.integration.optimization_desc')}
                             />
-                            <ToggleBox
-                                className="mt-4 pt-4 border-t border-border"
-                                checked={settings.enableAutoInstallMods || false}
+                            <ToggleBox                                                                size="sm"                                                                checked={settings.enableAutoInstallMods || false}
                                 onChange={(val) => handleChange('enableAutoInstallMods', val)}
                                 label={t('settings.integration.auto_mod_install')}
                                 description={t('settings.integration.auto_mod_install_desc')}
                             />
-                        </CardContent>
-                    </Card>
-
-                    {!isClientSettings && settings.enableAutoInstallMods && (
-                        <Card>
-                            <CardHeader>
-                                <CardTitle className="flex items-center gap-2">
-                                    <Search className="h-4 w-4 text-muted-foreground" />
-                                    {t('settings.auto_install.management_title')}
-                                </CardTitle>
-                            </CardHeader>
-                            <CardContent className="space-y-4">
+                                </SettingsGroup>
+                                {!isClientSettings && settings.enableAutoInstallMods && (
+                                <SettingsGroup icon={Search} title={t('settings.auto_install.management_title', 'Auto-install list')} description={t('settings.groups.auto_list_desc', 'Mods from Modrinth that get installed automatically.')}>
                                 <p className="text-sm text-muted-foreground">{t('settings.auto_install.management_desc')}</p>
 
                                 <div>
@@ -1757,51 +1667,41 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                         <p className="text-muted-foreground text-sm">{t('settings.auto_install.no_mods')}</p>
                                     </div>
                                 )}
-                            </CardContent>
-                        </Card>
-                    )}
+                                </SettingsGroup>
+                                )}
+                            </TabsContent>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Shield className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.compatibility.title', 'Compatibility')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-0">
-                            <ToggleBox
-                                checked={settings.lowGraphicsMode || false}
+                            <TabsContent value="performance" className="mt-0 space-y-4" data-settings-section="performance" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                <SettingsGroup icon={Zap} title={t('settings.groups.performance', 'Performance')} description={t('settings.groups.performance_desc', 'Make the launcher lighter on older PCs.')}>
+                            <ToggleBox                                                                size="sm"                                                                checked={settings.focusMode || false}
+                                onChange={(val) => handleChange('focusMode', val)}
+                                label={t('settings.integration.focus_mode', 'Focus Mode')}
+                                description={t('settings.integration.focus_mode_desc', 'Disables resource-intensive UI elements like skin animations.')}
+                            />
+                            <ToggleBox                                size="sm"                                checked={settings.lowGraphicsMode || false}
                                 onChange={(val) => handleChange('lowGraphicsMode', val)}
                                 label={t('settings.compatibility.low_graphics', 'Low Graphics Mode')}
                                 description={t('settings.compatibility.low_graphics_desc', 'Disables resource-intensive 3D previews (e.g. skin preview) to improve performance on older hardware.')}
                             />
-                            <ToggleBox
-                                className="mt-4 pt-4 border-t border-border"
-                                checked={settings.legacyGpuSupport || false}
+                            <ToggleBox                                                                size="sm"                                                                checked={settings.showDisabledFeatures || false}
+                                onChange={(val) => handleChange('showDisabledFeatures', val)}
+                                label={t('settings.integration.disabled_features')}
+                                description={t('settings.integration.disabled_features_desc')}
+                            />
+                                </SettingsGroup>
+                                <SettingsGroup icon={Shield} title={t('settings.compatibility.title', 'Compatibility')} description={t('settings.groups.compat_desc', 'Only needed if the launcher crashes or stays black.')}>
+                            <ToggleBox                                                                size="sm"                                                                checked={settings.legacyGpuSupport || false}
                                 onChange={(val) => handleChange('legacyGpuSupport', val)}
                                 label={t('settings.compatibility.legacy_gpu', 'Legacy GPU Support')}
                                 description={t('settings.compatibility.legacy_gpu_desc', 'Disables hardware acceleration and uses basic OpenGL. Enable this if you experience crashes or black screens. (Requires App Restart)')}
                             />
-                        </CardContent>
-                    </Card>
-                    </TabsContent>
+                                </SettingsGroup>
+                            </TabsContent>
 
-                    <TabsContent value="account" className="mt-0 space-y-5" data-settings-section="account" {...(settingsSearchActive ? { forceMount: true } : {})}>
-                        <LuxAccountPanel />
-                        <AccountBackgroundCard />
-                    </TabsContent>
-
-                    <TabsContent value="cloud" className="mt-0 space-y-5" data-settings-section="cloud" {...(settingsSearchActive ? { forceMount: true } : {})}>
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <Cloud className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.cloud.title')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-5">
-                            <p className="text-sm text-muted-foreground">{t('settings.cloud.desc')}</p>
-
+                            <TabsContent value="account" className="mt-0 space-y-4" data-settings-section="account" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                <LuxAccountPanel />
+                                <AccountBackgroundCard />
+                                <SettingsGroup icon={Cloud} title={t('settings.cloud.title', 'Cloud Backup')} description={t('settings.groups.backup_desc', 'Back up worlds to Google Drive or Dropbox.')}>
                             <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                                 {[
                                     { id: 'GOOGLE_DRIVE', name: 'Google Drive', icon: 'assets/cloud-backup/drive.svg' },
@@ -1848,11 +1748,8 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                 ))}
                             </div>
 
-                            <Separator />
-
                             <div className="space-y-4">
-                                <ToggleBox
-                                    checked={settings.cloudBackupSettings?.enabled || false}
+                                <ToggleBox                                    size="sm"                                    checked={settings.cloudBackupSettings?.enabled || false}
                                     onChange={(val) => handleChange('cloudBackupSettings', { ...settings.cloudBackupSettings, enabled: val })}
                                     label={t('settings.cloud.enable_backup')}
                                     description={t('settings.cloud.enable_backup_desc')}
@@ -1879,8 +1776,7 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                             </Select>
                                         </div>
 
-                                        <ToggleBox
-                                            checked={settings.cloudBackupSettings?.autoRestore || false}
+                                        <ToggleBox                                            size="sm"                                            checked={settings.cloudBackupSettings?.autoRestore || false}
                                             onChange={(val) => handleChange('cloudBackupSettings', { ...settings.cloudBackupSettings, autoRestore: val })}
                                             label={t('settings.cloud.auto_restore')}
                                             description={t('settings.cloud.auto_restore_desc')}
@@ -1888,17 +1784,72 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </div>
                                 )}
                             </div>
-                        </CardContent>
-                    </Card>
+                                </SettingsGroup>
+                            </TabsContent>
 
-                    <Card>
-                        <CardHeader>
-                            <CardTitle className="flex items-center gap-2">
-                                <RefreshCw className="h-4 w-4 text-muted-foreground" />
-                                {t('settings.update.title', 'Software Update')}
-                            </CardTitle>
-                        </CardHeader>
-                        <CardContent className="space-y-5">
+                            <TabsContent value="privacy" className="mt-0 space-y-4" data-settings-section="privacy" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                <SettingsGroup icon={Shield} title={t('settings.privacy.title', 'Privacy')} description={t('settings.groups.privacy_desc', 'What Lux is allowed to send.')}>
+                            <ToggleBox                                size="sm"                                checked={settings.analyticsEnabled !== false}
+                                onChange={(val) => handleChange('analyticsEnabled', val)}
+                                label={t('settings.privacy.analytics_toggle', 'Share anonymous usage data')}
+                                description={t('settings.privacy.analytics_toggle_desc', 'Lets Lux count active players and downloads (e.g. whether you\'re currently playing, and what you download). Turn this off to stop sending that data entirely.')}
+                            />
+                                </SettingsGroup>
+                                <SettingsGroup icon={Globe} title={t('settings.remote.title', 'Remote access')} description={t('settings.groups.remote_desc', 'Control Lux from the companion app.')}>
+                            <ToggleBox                                size="sm"                                checked={remoteConfig.enabled === true}
+                                onChange={(val) => updateRemoteConfig({ enabled: val })}
+                                label={t('settings.remote.enable_toggle', 'Allow companion app access')}
+                                description={t('settings.remote.enable_toggle_desc', 'Lets a paired companion app control instances and servers over a local connection. Off by default because it exposes server consoles and files.')}
+                            />
+
+                            {remoteConfig.enabled && (
+                                <>
+                                    <ToggleBox                                        size="sm"                                        checked={remoteConfig.allowLan === true}
+                                        onChange={(val) => updateRemoteConfig({ allowLan: val })}
+                                        label={t('settings.remote.lan_toggle', 'Reachable from your local network')}
+                                        description={t('settings.remote.lan_toggle_desc', 'Off: only apps on this computer can connect. On: any device on your network can reach the bridge. Only enable this on networks you trust.')}
+                                    />
+
+                                    {remoteConfig.allowLan && remoteConfig.addresses?.length > 0 && (
+                                        <p className="text-xs text-muted-foreground pt-1">
+                                            {t('settings.remote.addresses', 'Reachable at')}:{' '}
+                                            <span className="font-mono">
+                                                {remoteConfig.addresses.map((addr) => `${addr}:${remoteConfig.port}`).join(', ')}
+                                            </span>
+                                        </p>
+                                    )}
+
+                                    
+
+                                    <div className="flex items-center justify-between gap-4 flex-wrap">
+                                        <div className="flex-1 min-w-[200px]">
+                                            <Label className="text-foreground">{t('settings.remote.token', 'Pairing token')}</Label>
+                                            <p className="text-xs text-muted-foreground mt-1">
+                                                {t('settings.remote.token_desc', 'Required by the companion app to connect. Treat it like a password.')}
+                                            </p>
+                                            {remoteToken && (
+                                                <p className="text-xs font-mono mt-2 break-all select-all">{remoteToken}</p>
+                                            )}
+                                        </div>
+                                        <div className="flex gap-2">
+                                            <Button variant="outline" size="sm" onClick={handleShowRemoteToken}>
+                                                {remoteToken
+                                                    ? t('settings.remote.hide_token', 'Hide')
+                                                    : t('settings.remote.show_token', 'Show')}
+                                            </Button>
+                                            <Button variant="outline" size="sm" onClick={handleRegenerateRemoteToken}>
+                                                <RefreshCw className="h-3.5 w-3.5" />
+                                                {t('settings.remote.regenerate_token', 'Regenerate')}
+                                            </Button>
+                                        </div>
+                                    </div>
+                                </>
+                            )}
+                                </SettingsGroup>
+                            </TabsContent>
+
+                            <TabsContent value="updates" className="mt-0 space-y-4" data-settings-section="updates" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                <SettingsGroup icon={RefreshCw} title={t('settings.update.title', 'Software Update')} description={t('settings.groups.update_desc', 'Your Lux version and new releases.')}>
                             <div className="flex items-center justify-between">
                                 <div>
                                     <p className="text-sm font-medium text-foreground">{t('settings.update.current_version', 'Current Version')}</p>
@@ -1975,24 +1926,11 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     )}
                                 </div>
                             )}
-                        </CardContent>
-                    </Card>
-                    </TabsContent>
+                                </SettingsGroup>
+                            </TabsContent>
 
-                    <TabsContent value="advanced" className="mt-0 space-y-5" data-settings-section="advanced" {...(settingsSearchActive ? { forceMount: true } : {})}>
-                    <Card>
-                        <Accordion type="single" collapsible>
-                            <AccordionItem value="advanced" className="border-b-0">
-                                <CardHeader className="p-0">
-                                    <AccordionTrigger className="px-5 py-4 hover:no-underline">
-                                        <div className="flex items-center gap-2">
-                                            <Settings2 className="h-4 w-4 text-muted-foreground" />
-                                            <span className="font-semibold">{t('settings.advanced_settings', 'Advanced Settings')}</span>
-                                        </div>
-                                    </AccordionTrigger>
-                                </CardHeader>
-                                <AccordionContent className="px-5 pb-5">
-                                    <div className="space-y-5">
+                            <TabsContent value="maintenance" className="mt-0 space-y-4" data-settings-section="maintenance" {...(settingsSearchActive ? { forceMount: true } : {})}>
+                                <SettingsGroup icon={FlaskConical} title={t('settings.maintenance.title', 'Maintenance')} description={t('settings.groups.maintenance_desc', 'Reset or remove Lux when something is broken.')}>
                                         {isFeatureEnabled('settingsDevelopmentTesting') && (
                                             <div className="rounded-lg border border-amber-500/20 bg-amber-500/5 p-4">
                                                 <h3 className="text-xs font-bold text-amber-500 uppercase tracking-widest mb-3 flex items-center gap-2">
@@ -2021,10 +1959,6 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                         )}
 
                                         <div>
-                                            <h3 className="text-xs font-semibold text-muted-foreground uppercase tracking-wider mb-4 flex items-center gap-2">
-                                                <FlaskConical className="h-3.5 w-3.5" />
-                                                {t('settings.maintenance.title')}
-                                            </h3>
 
                                             <div className="rounded-lg border border-primary/20 bg-primary/5 p-3 mb-4">
                                                 <div className="flex items-start gap-2">
@@ -2097,12 +2031,8 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                                 {t('settings.instance.uninstall_btn')}
                                             </Button>
                                         </div>
-                                    </div>
-                                </AccordionContent>
-                            </AccordionItem>
-                        </Accordion>
-                    </Card>
-                    </TabsContent>
+                                </SettingsGroup>
+                            </TabsContent>
 
                     {extensionSettingGroups.length > 0 && (
                         <TabsContent value="extensions" className="mt-0 space-y-5" data-settings-section="extensions" {...(settingsSearchActive ? { forceMount: true } : {})}>
