@@ -23,11 +23,6 @@ const MODE_VISUALS = {
         icon: Server,
         accentClass: 'from-emerald-500/30 to-teal-600/10',
         previewClass: 'bg-[linear-gradient(135deg,#102418_0%,#1b3b29_45%,#2b5b40_100%)]'
-    },
-    tools: {
-        icon: Wrench,
-        accentClass: 'from-violet-500/30 to-sky-500/10',
-        previewClass: 'bg-[linear-gradient(135deg,#1a1328_0%,#2a1f42_45%,#3f2f63_100%)]'
     }
 };
 

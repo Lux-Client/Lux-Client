@@ -68,7 +68,7 @@ const formatCompactNumber = (value: number) => {
     return String(num);
 };
 
-function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest }) {
+function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest, openLogs = false, onLogsOpened = undefined }) {
     const { t } = useTranslation();
     const isVanilla = !instance.loader || instance.loader.toLowerCase() === 'vanilla';
     const [activeTab, setActiveTab] = useState('content');
@@ -591,6 +591,14 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
             };
         }
     }, [activeTab, isRunning, isLaunching, isInstalling, selectedLog]);
+    // Opened from the status pill in the top bar: jump straight to the matching log.
+    useEffect(() => {
+        if (!openLogs) return;
+        setActiveTab('logs');
+        setSelectedLog(status === 'installing' ? 'install.log' : 'latest.log');
+        if (onLogsOpened) onLogsOpened();
+    }, [openLogs, status, onLogsOpened]);
+
     const prevStatusRef = useRef(status);
     useEffect(() => {
 

@@ -88,14 +88,9 @@ function AppSidebar({
     // too made it appear twice in client mode.
   ];
 
-  const toolsItems: { id: string; label: string; icon: any; disabled?: boolean }[] = [
-    { id: 'tools-dashboard', label: t('common.dashboard', 'Dashboard'), icon: LayoutGrid },
-  ];
-
   const getMenuItems = () => {
     if (currentMode === 'server') return serverItems;
     if (currentMode === 'client') return clientItems;
-    if (currentMode === 'tools') return toolsItems;
     return launcherItems;
   };
 

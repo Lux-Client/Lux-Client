@@ -101,7 +101,6 @@
         "saving": "Saving...",
         "select": "Select",
         "unknown_error": "An unknown error occurred",
-        "useful_tools": "Useful Tools",
         "maintenance_title": "Under Maintenance",
         "maintenance_description": "This tab is currently unavailable, it will be added in a future update.",
         "maintenance_back_home": "Back to homepage"
@@ -125,31 +124,6 @@
             "play": "Could not start client: {{error}}",
             "update": "Update failed: {{error}}"
         }
-    },
-    "action_bar": {
-        "title": "Panel akcií",
-        "customize": "Prispôsobiť",
-        "exit_customize": "Hotovo",
-        "empty": "Zatiaľ žiadne akcie",
-        "add_action": "Pridať akciu",
-        "name_placeholder": "Názov akcie",
-        "programs": "Programy a skripty",
-        "all_files": "Všetky súbory",
-        "type_external": "Spustiť externý súbor",
-        "type_instance_start": "Spustiť inštanciu",
-        "type_instance_stop": "Zastaviť inštanciu",
-        "type_server_start": "Spustiť server",
-        "type_server_stop": "Zastaviť server",
-        "path_placeholder": "Cesta (napr. C:\\Windows\\System32\\cmd.exe)",
-        "browse": "Prehľadávať",
-        "no_targets": "Žiadne dostupné ciele",
-        "image": "Obrázok",
-        "add": "Pridať",
-        "remove": "Remove",
-        "add_to_actionbar": "Add to Actionbar",
-        "added": "Added to Actionbar",
-        "remove_from_actionbar": "Remove from Actionbar",
-        "removed": "Removed from Actionbar"
     },
     "home": {
         "welcome_back": "Vitajte späť!",
@@ -1195,7 +1169,6 @@
         "prompt_desc_launcher": "Let us guide you through the Launcher and show you all the features.",
         "prompt_desc_server": "Let us guide you through the Server Manager and show you all the features.",
         "prompt_desc_client": "Let us guide you through the Client section and show you all the features.",
-        "prompt_desc_tools": "Let us guide you through the Tools section.",
         "start": "Start Guide",
         "skip": "Skip",
         "step_of": "Step {{current}} of {{total}}",
@@ -1252,11 +1225,7 @@
         "client_step5_title": "Appearance",
         "client_step5_desc": "Customize the look and feel of Lux.",
         "client_step6_title": "Settings",
-        "client_step6_desc": "Configure client-specific preferences.",
-        "tools_step1_title": "Welcome to Tools",
-        "tools_step1_desc": "A collection of useful Minecraft utilities and tools.",
-        "tools_step2_title": "Tools Dashboard",
-        "tools_step2_desc": "Access all available tools from here."
+        "client_step6_desc": "Configure client-specific preferences."
     },
     "client_mods": {
         "add_to_version": "Add to Version",

@@ -16,8 +16,7 @@ type GuidePromptModalProps = {
 const descriptionKeyByMode: Record<GuideMode, string> = {
     launcher: 'guide.prompt_desc_launcher',
     server: 'guide.prompt_desc_server',
-    client: 'guide.prompt_desc_client',
-    tools: 'guide.prompt_desc_tools'
+    client: 'guide.prompt_desc_client'
 };
 
 export default function GuidePromptModal({

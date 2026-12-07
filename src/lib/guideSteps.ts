@@ -1,4 +1,4 @@
-export type GuideMode = 'launcher' | 'server' | 'client' | 'tools';
+export type GuideMode = 'launcher' | 'server' | 'client';
 
 export type GuideStep = {
     keyBase: string;
@@ -37,23 +37,17 @@ const GUIDE_STEP_MAP: Record<GuideMode, GuideStep[]> = {
         { keyBase: 'client_step4', view: 'extensions', selector: '[data-guide-id="sidebar-nav-extensions"]' },
         { keyBase: 'client_step5', view: 'styling', selector: '[data-guide-id="sidebar-nav-styling"]' },
         { keyBase: 'client_step6', view: 'settings', selector: '[data-guide-id="settings-overlay"]' }
-    ],
-    tools: [
-        { keyBase: 'tools_step1' },
-        { keyBase: 'mode_switch', selector: '[data-guide-id="mode-switcher"]' },
-        { keyBase: 'tools_step2', view: 'tools-dashboard', selector: '[data-guide-id="sidebar-nav-tools-dashboard"]' }
     ]
 };
 
 const DEFAULT_VIEW_BY_MODE: Record<GuideMode, string> = {
     launcher: 'dashboard',
     server: 'server-dashboard',
-    client: 'open-client',
-    tools: 'tools-dashboard'
+    client: 'open-client'
 };
 
 export function isGuideMode(value: string): value is GuideMode {
-    return value === 'launcher' || value === 'server' || value === 'client' || value === 'tools';
+    return value === 'launcher' || value === 'server' || value === 'client';
 }
 
 export function getGuideDefaultView(mode: GuideMode) {

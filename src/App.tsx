@@ -15,7 +15,6 @@ const ServerSearch = React.lazy(() => import('./pages/ServerSearch'));
 const ServerLibrary = React.lazy(() => import('./pages/ServerLibrary'));
 const InstanceDetails = React.lazy(() => import('./pages/InstanceDetails'));
 
-const ToolsDashboard = React.lazy(() => import('./pages/ToolsDashboard'));
 const Client = React.lazy(() => import('./pages/Client'));
 const ClientMods = React.lazy(() => import('./pages/ClientMods'));
 const Extensions = React.lazy(() => import('./pages/Extensions'));
@@ -275,15 +274,13 @@ const normalizeThemeSchema = (theme: any = {}) => ({
 const GUIDE_PROMPT_DEFAULTS: Record<GuideMode, boolean> = {
     launcher: true,
     server: true,
-    client: true,
-    tools: true
+    client: true
 };
 
 const GUIDE_PROMPT_SESSION_DEFAULTS: Record<GuideMode, boolean> = {
     launcher: false,
     server: false,
-    client: false,
-    tools: false
+    client: false
 };
 
 function App() {
@@ -338,7 +335,6 @@ function App() {
 
     const lastClientView = useRef('dashboard');
     const lastServerView = useRef('server-dashboard');
-    const lastToolsView = useRef('tools-dashboard');
     const appSettingsRef = useRef<any>({});
     const guidePromptShownThisSessionRef = useRef<Record<GuideMode, boolean>>({ ...GUIDE_PROMPT_SESSION_DEFAULTS });
     const navigationHistoryRef = useRef([{ mode: 'launcher', view: 'dashboard' }]);
@@ -556,9 +552,6 @@ function App() {
         }
         if (currentMode === 'server' && currentView !== 'server-details' && currentView !== 'server-settings') {
             lastServerView.current = resolveModeView('server', currentView, startupPageOptions);
-        }
-        if (currentMode === 'tools' && currentView !== 'settings') {
-            lastToolsView.current = resolveModeView('tools', currentView, startupPageOptions);
         }
     }, [currentView, currentMode, startupPageOptions]);
 
@@ -1061,6 +1054,56 @@ function App() {
         });
     };
 
+    // Click on an entry of the status pill: open that instance (log tab, so starting and
+    // installing progress is visible right away) or that server (its console).
+    const [openLogsFor, setOpenLogsFor] = useState<string | null>(null);
+
+    const findActivityTarget = async (name: string) => {
+        try {
+            const instances = await window.electronAPI.getInstances();
+            const instance = Array.isArray(instances) ? instances.find((item) => item?.name === name) : null;
+            if (instance) return { kind: 'instance' as const, item: instance };
+        } catch (e) { }
+        try {
+            const servers = await window.electronAPI.getServers();
+            const list = Array.isArray(servers) ? servers : (Array.isArray(servers?.servers) ? servers.servers : []);
+            const server = list.find((item) => item?.name === name);
+            if (server) return { kind: 'server' as const, item: server };
+        } catch (e) { }
+        return null;
+    };
+
+    const handleOpenActivity = async (name: string) => {
+        const target = await findActivityTarget(name);
+        if (!target) return;
+        if (target.kind === 'instance') {
+            setSelectedServer(null);
+            setSelectedInstance(target.item);
+            setOpenLogsFor(target.item.name);
+            startTransition(() => {
+                setCurrentMode('launcher');
+                setCurrentView('instance-details');
+            });
+        } else {
+            setSelectedInstance(null);
+            setSelectedServer(target.item);
+            startTransition(() => {
+                setCurrentMode('server');
+                setCurrentView('server-details');
+            });
+        }
+    };
+
+    const handleStopActivity = async (name: string) => {
+        const target = await findActivityTarget(name);
+        try {
+            if (target?.kind === 'server') await window.electronAPI.stopServer(name);
+            else await window.electronAPI.killGame(name);
+        } catch (e) {
+            console.error('[App] Could not stop', name, e);
+        }
+    };
+
     const handleInstanceUpdate = (updatedInstance) => {
         setSelectedInstance(updatedInstance);
     };
@@ -1085,8 +1128,6 @@ function App() {
             setCurrentView(resolveModeView('server', lastServerView.current, startupPageOptions));
         } else if (mode === 'client') {
             setCurrentView(resolveModeView('client', 'open-client', startupPageOptions));
-        } else if (mode === 'tools') {
-            setCurrentView(resolveModeView('tools', lastToolsView.current, startupPageOptions));
         }
         setSelectedInstance(null);
         setSelectedServer(null);
@@ -1112,8 +1153,7 @@ function App() {
         const fallbackViewByMode: Record<string, string> = {
             launcher: 'dashboard',
             server: 'server-dashboard',
-            client: 'open-client',
-            tools: 'tools-dashboard'
+            client: 'open-client'
         };
         const safeView = destination.view === 'settings'
             ? resolveModeView(destination.mode, fallbackViewByMode[destination.mode] || 'dashboard', startupPageOptions)
@@ -1318,7 +1358,7 @@ function App() {
             }
 
             if (currentView === 'instance-details' && selectedInstance) {
-                return <InstanceDetails instance={selectedInstance} onBack={handleBackToDashboard} runningInstances={effectiveRunningInstances} onInstanceUpdate={handleInstanceUpdate} isGuest={isGuest} />;
+                return <InstanceDetails instance={selectedInstance} onBack={handleBackToDashboard} runningInstances={effectiveRunningInstances} onInstanceUpdate={handleInstanceUpdate} isGuest={isGuest} openLogs={openLogsFor === selectedInstance.name} onLogsOpened={() => setOpenLogsFor(null)} />;
             }
 
             if (currentView === 'extensions') {
@@ -1365,16 +1405,6 @@ function App() {
         }
 
 
-
-        if (currentMode === 'tools') {
-            if (currentView === 'tools-dashboard') {
-                return <ToolsDashboard />;
-            }
-
-            if (currentView === 'settings') {
-                return <Settings mode="tools" onRestartGuide={() => handleRestartGuide('tools')} onClose={handleCloseSettingsOverlay} disableClose={isGuideRunning} />;
-            }
-        }
 
         if (currentMode === 'client') {
             if (currentView === 'open-client') {
@@ -1485,6 +1515,8 @@ function App() {
                         activeDownloads={activeDownloads}
                         appSettings={appSettings}
                         isCommandPaletteAvailable={isCommandPaletteAvailable}
+                        onOpenActivity={handleOpenActivity}
+                        onStopActivity={handleStopActivity}
                     />
 
                     <div className="flex flex-1 overflow-hidden relative z-10">

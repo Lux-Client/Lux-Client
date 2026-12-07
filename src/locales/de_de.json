@@ -101,11 +101,11 @@
         "saving": "Saving...",
         "select": "Select",
         "unknown_error": "An unknown error occurred",
-        "useful_tools": "Useful Tools",
         "maintenance_title": "Under Maintenance",
         "maintenance_description": "This tab is currently unavailable, it will be added in a future update.",
         "maintenance_back_home": "Back to homepage",
-        "logout_minecraft": "Von Minecraft abmelden"
+        "logout_minecraft": "Von Minecraft abmelden",
+        "stopping": "Wird gestoppt..."
     },
     "client_page": {
         "title": "Open Client",
@@ -126,31 +126,6 @@
             "play": "Client konnte nicht gestartet werden: {{error}}",
             "update": "Update fehlgeschlagen: {{error}}"
         }
-    },
-    "action_bar": {
-        "title": "Aktionsleiste",
-        "customize": "Anpassen",
-        "exit_customize": "Fertig",
-        "empty": "Noch keine Aktionen",
-        "add_action": "Aktion hinzufügen",
-        "name_placeholder": "Aktionsname",
-        "programs": "Programme & Skripte",
-        "all_files": "Alle Dateien",
-        "type_external": "Externe Datei starten",
-        "type_instance_start": "Instanz starten",
-        "type_instance_stop": "Instanz stoppen",
-        "type_server_start": "Server starten",
-        "type_server_stop": "Server stoppen",
-        "path_placeholder": "Pfad (z.B. C:\\Windows\\System32\\cmd.exe)",
-        "browse": "Durchsuchen",
-        "no_targets": "Keine Ziele verfügbar",
-        "image": "Bild",
-        "add": "Hinzufügen",
-        "remove": "Remove",
-        "add_to_actionbar": "Add to Actionbar",
-        "added": "Added to Actionbar",
-        "remove_from_actionbar": "Remove from Actionbar",
-        "removed": "Removed from Actionbar"
     },
     "home": {
         "welcome_back": "Willkommen zurück!",
@@ -1338,7 +1313,6 @@
         "prompt_desc_launcher": "Lass dich durch den Launcher führen und entdecke alle Funktionen.",
         "prompt_desc_server": "Lass dich durch den Server-Manager führen und entdecke alle Funktionen.",
         "prompt_desc_client": "Lass dich durch den Client führen und entdecke alle Funktionen.",
-        "prompt_desc_tools": "Lass dich durch den Bereich Tools führen.",
         "start": "Guide starten",
         "skip": "Überspringen",
         "step_of": "Schritt {{current}} von {{total}}",
@@ -1395,11 +1369,7 @@
         "client_step5_title": "Erscheinungsbild",
         "client_step5_desc": "Passe das Aussehen von Lux an.",
         "client_step6_title": "Einstellungen",
-        "client_step6_desc": "Client-spezifische Einstellungen konfigurieren.",
-        "tools_step1_title": "Willkommen in den Tools",
-        "tools_step1_desc": "Eine Sammlung hilfreicher Minecraft-Dienstprogramme und Werkzeuge.",
-        "tools_step2_title": "Tools-Dashboard",
-        "tools_step2_desc": "Greife von hier aus auf alle verfügbaren Tools zu."
+        "client_step6_desc": "Client-spezifische Einstellungen konfigurieren."
     },
     "client_mods": {
         "add_to_version": "Add to Version",
@@ -1541,85 +1511,6 @@
             "installed": "Lux Client in {{name}} installiert."
         }
     },
-    "tools_page": {
-        "check_again": "Neu prüfen",
-        "instance": "Instanz",
-        "migrate": {
-            "all_good": "Alle {{count}} Einträge können mit.",
-            "apply": "Instanz auf {{loader}} {{version}} umstellen",
-            "apply_done": "\"{{instance}}\" wird jetzt auf {{loader}} {{version}} umgestellt. Den Fortschritt siehst du in der Bibliothek.",
-            "apply_failed": "Umstellen fehlgeschlagen: {{error}}",
-            "check": "Mods prüfen",
-            "checking": "Mods werden geprüft...",
-            "current": "Aktuell: {{loader}} {{version}}",
-            "desc": "Du willst diese Instanz auf einer anderen Minecraft-Version oder mit einem anderen Mod-Loader spielen? Lux prüft vorher jede Mod und zeigt dir, was passieren würde. Es ändert sich nichts, bis du auf \"Instanz umstellen\" klickst.",
-            "details": "Technische Details",
-            "external": "Diese Instanz gehört zu {{app}}. Stell die Version dort um, Lux zeigt dir nur die Prüfung.",
-            "nothing": "Diese Instanz hat keine Mods, Packs oder Shader von Modrinth oder CurseForge, die man prüfen könnte.",
-            "remove_missing": "Nicht verfügbare Einträge entfernen (sonst bleiben sie drin und können das Spiel abstürzen lassen)",
-            "scan_failed": "Prüfung fehlgeschlagen: {{error}}",
-            "short": "Sehen, welche Mods auf einer anderen Version laufen",
-            "some_missing": "{{missing}} von {{count}} Einträgen gibt es für {{version}} noch nicht.",
-            "status_compatible": "Läuft so",
-            "status_no_match": "Für diese Version nicht verfügbar",
-            "status_replaced": "Wird durch andere Mod ersetzt",
-            "status_update": "Wird aktualisiert",
-            "target_loader": "Neuer Mod-Loader",
-            "target_version": "Neue Minecraft-Version",
-            "title": "Version wechseln",
-            "warning": "Das ändert die Instanz selbst. Sichere wichtige Welten vorher (Tab Welten). Welten, die in einer neueren Version geöffnet wurden, gehen nicht zurück auf eine ältere."
-        },
-        "no_instances": "Erstelle zuerst eine Instanz im Launcher-Tab, dann erscheinen hier ihre Tools.",
-        "packs": {
-            "action_failed": "Das hat nicht geklappt: {{error}}",
-            "cleanup": "Überreste entfernen",
-            "cleanup_done": "{{count}} unnötige Datei(en) entfernt.",
-            "compress": "Bilder verkleinern",
-            "compress_done": "{{changed}} von {{scanned}} Bildern verkleinert, {{saved}} gespart.",
-            "desc": "\"Bilder verkleinern\" macht die Texturen kleiner, ohne dass sie anders aussehen, damit Packs schneller laden. \"Überreste entfernen\" löscht Dateien, die das Spiel nie benutzt, zum Beispiel Photoshop-Dateien oder Thumbs.db.",
-            "empty": "Diese Instanz hat keine Resource Packs.",
-            "leftovers": "{{count}} überflüssige Datei(en)",
-            "scan_failed": "Resource Packs konnten nicht gelesen werden: {{error}}",
-            "short": "Packs verkleinern und aufräumen",
-            "stats": "{{size}} · {{images}} Bilder",
-            "title": "Resource Packs"
-        },
-        "subtitle": "Helfer für deine Instanzen: Welten, Versionswechsel und Resource Packs.",
-        "unknown_error": "Unbekannter Fehler",
-        "worlds": {
-            "backup": "Sichern",
-            "backup_done": "Backup von \"{{name}}\" erstellt.",
-            "backup_failed": "Backup fehlgeschlagen: {{error}}",
-            "checking": "Welten werden geprüft...",
-            "copy": "In Instanz kopieren",
-            "copy_desc": "Erstellt eine vollständige Kopie. Die Originalwelt bleibt unverändert.",
-            "copy_done": "Welt nach \"{{instance}}\" kopiert als \"{{name}}\".",
-            "copy_failed": "Kopieren fehlgeschlagen: {{error}}",
-            "copy_name": "Name der Kopie (optional)",
-            "copy_start": "Welt kopieren",
-            "damaged_files": "{{count}} beschädigte Kartendatei(en), der Rest der Welt ist in Ordnung",
-            "desc": "Lux prüft, ob die Dateien deiner Welten in Ordnung sind. Schließ Minecraft vorher, sonst können Dateien, die gerade gespeichert werden, kaputt aussehen. Ein Backup sichert immer die ganze Welt, damit du später zurück kannst.",
-            "empty": "Diese Instanz hat noch keine Einzelspieler-Welten.",
-            "health_error": "Startet nicht",
-            "health_ok": "Alles in Ordnung",
-            "health_warning": "Kleiner Schaden",
-            "issue_broken_chunks": "{{count}} Chunk(s) zeigen auf fehlende Daten{{where}}. Sie werden eventuell neu generiert.",
-            "issue_invalid_leveldat": "Die Hauptdatei der Welt (level.dat) lässt sich nicht lesen. Minecraft kann die Welt wahrscheinlich nicht öffnen.",
-            "issue_missing_leveldat": "Die Hauptdatei der Welt (level.dat) fehlt. Minecraft kann die Welt nicht öffnen.",
-            "issue_truncated_region": "Eine Kartendatei ist abgeschnitten{{where}}. Die Chunks darin werden eventuell neu generiert.",
-            "issue_unreadable_region": "Eine Kartendatei ließ sich nicht öffnen{{where}}. Schließ Minecraft und prüf nochmal.",
-            "last_played": "gespielt am {{date}}",
-            "more_issues": "und {{count}} weitere",
-            "restore": "Aus letzter Speicherung reparieren",
-            "restore_done": "Weltdaten von \"{{name}}\" aus der letzten Speicherung wiederhergestellt.",
-            "restore_failed": "Wiederherstellen fehlgeschlagen: {{error}}",
-            "scan_failed": "Welten konnten nicht gelesen werden: {{error}}",
-            "short": "Welten prüfen, sichern und kopieren",
-            "title": "Welten",
-            "warning_hint": "Minecraft generiert die betroffenen Chunks meistens einfach neu. Mach ein Backup, bevor du weiterspielst.",
-            "what_is_wrong": "Was ist kaputt?"
-        }
-    },
     "client_hub": {
         "installing": "Wird installiert {{progress}}%",
         "starting": "Startet...",
@@ -1650,5 +1541,12 @@
         "running": "Läuft",
         "lux_always": "Die Lux-Client-Mod ist immer dabei",
         "mods_button": "Mods"
+    },
+    "topbar": {
+        "activity": "Aktivität",
+        "activity_hint": "Zeigen, was gerade läuft",
+        "activity_empty": "Gerade läuft oder installiert nichts.",
+        "activity_open_console": "Klicken, um die Instanz mit dem Live-Log zu öffnen",
+        "activity_open_progress": "Klicken, um den Fortschritt im Log zu verfolgen"
     }
 }

@@ -68,7 +68,6 @@ import {
   ChevronRight,
   FileCode,
   FileDown,
-  Zap,
   ImageIcon,
   Users,
   CloudDownload,
@@ -498,7 +497,6 @@ function Dashboard({
   const [selectionMode, setSelectionMode] = useState(false);
   const [selectedInstanceNames, setSelectedInstanceNames] = useState([]);
   const [expandedFolders, setExpandedFolders] = useState({});
-  const [actionBarActions, setActionBarActions] = useState([]);
   const fileInputRef = useRef(null);
   const [showSnapshots, setShowSnapshots] = useState(false);
   const [showModrinthInstancesInLibrary, setShowModrinthInstancesInLibrary] =
@@ -586,17 +584,10 @@ function Dashboard({
   }, []);
 
   useEffect(() => {
-    const loadActionBarActions = async () => {
+    const loadLibrarySettings = async () => {
       try {
         const settingsRes = await window.electronAPI.getSettings();
         if (settingsRes?.success) {
-          const existingActions = Array.isArray(
-            settingsRes.settings?.actionBarActions,
-          )
-            ? settingsRes.settings.actionBarActions
-            : [];
-          setActionBarActions(existingActions);
-
           setShowModrinthInstancesInLibrary(
             settingsRes.settings?.showModrinthInstancesInLibrary !== false,
           );
@@ -607,14 +598,10 @@ function Dashboard({
       } catch (e) {}
     };
 
-    loadActionBarActions();
+    loadLibrarySettings();
 
     const removeSettingsListener = window.electronAPI?.onSettingsUpdated?.(
       (newSettings) => {
-        const existingActions = Array.isArray(newSettings?.actionBarActions)
-          ? newSettings.actionBarActions
-          : [];
-        setActionBarActions(existingActions);
         setShowModrinthInstancesInLibrary(
           newSettings?.showModrinthInstancesInLibrary !== false,
         );
@@ -628,14 +615,6 @@ function Dashboard({
       if (removeSettingsListener) removeSettingsListener();
     };
   }, []);
-
-  const hasInstanceAction = (instanceName) => {
-    return actionBarActions.some(
-      (action) =>
-        action?.target === instanceName &&
-        (action?.type === "instance:start" || action?.type === "instance:stop"),
-    );
-  };
 
   useEffect(() => {
     if (showCreateModal) {
@@ -936,95 +915,6 @@ function Dashboard({
 
   const handleContextAction = async (action, instance) => {
     switch (action) {
-      case "add-to-actionbar":
-        try {
-          const settingsRes = await window.electronAPI.getSettings();
-          if (!settingsRes?.success) {
-            addNotification("Failed to load settings", "error");
-            break;
-          }
-
-          const existingActions = Array.isArray(
-            settingsRes.settings?.actionBarActions,
-          )
-            ? settingsRes.settings.actionBarActions
-            : [];
-
-          const liveStatus = runningInstances[instance.name];
-          const isRunning = liveStatus === "running";
-          const nextAction = {
-            id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
-            name: isRunning
-              ? `${instance.name} (${t("common.stop")})`
-              : `${instance.name} (${t("common.play")})`,
-            type: isRunning ? "instance:stop" : "instance:start",
-            icon:
-              instance.icon && instance.icon.startsWith("data:")
-                ? instance.icon
-                : "",
-            path: "",
-            target: instance.name,
-          };
-
-          const saveRes = await window.electronAPI.saveSettings({
-            ...settingsRes.settings,
-            actionBarActions: [...existingActions, nextAction],
-          });
-
-          if (saveRes?.success) {
-            addNotification(
-              t("action_bar.added", "Added to Actionbar"),
-              "success",
-            );
-            setActionBarActions([...existingActions, nextAction]);
-          } else {
-            addNotification("Failed to save action", "error");
-          }
-        } catch (e) {
-          addNotification(`Failed to add action: ${e.message}`, "error");
-        }
-        break;
-      case "remove-from-actionbar":
-        try {
-          const settingsRes2 = await window.electronAPI.getSettings();
-          if (!settingsRes2?.success) {
-            addNotification("Failed to load settings", "error");
-            break;
-          }
-
-          const existingActions2 = Array.isArray(
-            settingsRes2.settings?.actionBarActions,
-          )
-            ? settingsRes2.settings.actionBarActions
-            : [];
-
-          const filteredActions = existingActions2.filter(
-            (entry) =>
-              !(
-                entry?.target === instance.name &&
-                (entry?.type === "instance:start" ||
-                  entry?.type === "instance:stop")
-              ),
-          );
-
-          const saveRes2 = await window.electronAPI.saveSettings({
-            ...settingsRes2.settings,
-            actionBarActions: filteredActions,
-          });
-
-          if (saveRes2?.success) {
-            addNotification(
-              t("action_bar.removed", "Removed from Actionbar"),
-              "success",
-            );
-            setActionBarActions(filteredActions);
-          } else {
-            addNotification("Failed to remove action", "error");
-          }
-        } catch (e) {
-          addNotification(`Failed to remove action: ${e.message}`, "error");
-        }
-        break;
       case "play":
         window.electronAPI.launchGame(instance.name);
         break;
@@ -1624,21 +1514,6 @@ function Dashboard({
           </ContextMenuItem>
         </>
       )}
-      {hasInstanceAction(instance.name) ? (
-        <ContextMenuItem
-          onClick={() => handleContextAction("remove-from-actionbar", instance)}
-        >
-          <Zap className="w-4 h-4 mr-2" />
-          {t("action_bar.remove_from_actionbar", "Remove from Actionbar")}
-        </ContextMenuItem>
-      ) : (
-        <ContextMenuItem
-          onClick={() => handleContextAction("add-to-actionbar", instance)}
-        >
-          <Zap className="w-4 h-4 mr-2" />
-          {t("action_bar.add_to_actionbar", "Add to Actionbar")}
-        </ContextMenuItem>
-      )}
       <ContextMenuSeparator />
       <ContextMenuItem
         className="text-destructive focus:text-destructive"
@@ -1761,30 +1636,6 @@ function Dashboard({
                     )}
                   </DropdownMenuItem>
                 </>
-              )}
-              {hasInstanceAction(instance.name) ? (
-                <DropdownMenuItem
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleContextAction("remove-from-actionbar", instance);
-                  }}
-                >
-                  <Zap className="w-4 h-4 mr-2" />
-                  {t(
-                    "action_bar.remove_from_actionbar",
-                    "Remove from Actionbar",
-                  )}
-                </DropdownMenuItem>
-              ) : (
-                <DropdownMenuItem
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleContextAction("add-to-actionbar", instance);
-                  }}
-                >
-                  <Zap className="w-4 h-4 mr-2" />
-                  {t("action_bar.add_to_actionbar", "Add to Actionbar")}
-                </DropdownMenuItem>
               )}
               <DropdownMenuSeparator />
               <DropdownMenuItem

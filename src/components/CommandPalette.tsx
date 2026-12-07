@@ -40,10 +40,6 @@ function CommandPalette({ open, onOpenChange, onNavigate, onModeSelect, currentM
   }, [isAvailable, open, onOpenChange]);
 
   const fetchInstances = async () => {
-    if (currentMode === 'tools') {
-      setInstances([]);
-      return;
-    }
     try {
       const list = await window.electronAPI.getInstances();
       const instanceMode = currentMode === 'client' || currentMode === 'launcher' ? currentMode : undefined;
@@ -56,13 +52,7 @@ function CommandPalette({ open, onOpenChange, onNavigate, onModeSelect, currentM
     if (typeof action === 'function') action();
   }, [onOpenChange]);
 
-  const navItems = currentMode === 'tools'
-    ? [
-      { id: 'tools-dashboard', label: t('common.dashboard', 'Dashboard'), icon: LayoutGrid, shortcut: 'D' },
-      { id: 'settings', label: t('common.settings', 'Settings'), icon: Settings, shortcut: ',' },
-      { id: 'news', label: t('common.news', 'News'), icon: Newspaper },
-    ]
-    : [
+  const navItems = [
       { id: 'dashboard', label: t('common.dashboard'), icon: Home, shortcut: 'D' },
       { id: 'library', label: t('common.library'), icon: LayoutGrid, shortcut: 'L' },
       { id: 'search', label: t('common.search'), icon: Search, shortcut: 'S' },
@@ -206,15 +196,6 @@ function CommandPalette({ open, onOpenChange, onNavigate, onModeSelect, currentM
                   {currentMode === 'client' && <CommandShortcut>Active</CommandShortcut>}
                 </CommandItem>
               )}
-              <CommandItem
-                value="switch-tools"
-                onSelect={() => handleSelect(() => onModeSelect('tools'))}
-                className="gap-3 py-2 px-3 rounded-lg cursor-pointer"
-              >
-                <Wrench className="h-4 w-4" />
-                <span>{t('common.useful_tools', 'Useful Tools')}</span>
-                {currentMode === 'tools' && <CommandShortcut>Active</CommandShortcut>}
-              </CommandItem>
             </CommandGroup>
           </CommandList>
 

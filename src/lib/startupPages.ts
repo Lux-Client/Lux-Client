@@ -1,4 +1,4 @@
-export type StartupModeId = 'launcher' | 'server' | 'client' | 'tools';
+export type StartupModeId = 'launcher' | 'server' | 'client';
 
 export type StartupPageDefinition = {
     mode: StartupModeId;
@@ -76,17 +76,6 @@ const STARTUP_MODE_DEFINITIONS: StartupModeDefinition[] = [
             { mode: 'server', view: 'styling', value: 'server:styling', labelKey: 'common.styling', labelFallback: 'Styling' },
             { mode: 'server', view: 'server-settings', value: 'server:server-settings', labelKey: 'common.settings', labelFallback: 'Settings' }
         ]
-    },
-    {
-        id: 'tools',
-        titleKey: 'common.useful_tools',
-        titleFallback: 'Useful Tools',
-        descriptionKey: 'setup.startupToolsDesc',
-        descriptionFallback: 'Open Useful Tools when Lux starts.',
-        pages: [
-            { mode: 'tools', view: 'tools-dashboard', value: 'tools:tools-dashboard', labelKey: 'common.dashboard', labelFallback: 'Dashboard' },
-            { mode: 'tools', view: 'settings', value: 'tools:settings', labelKey: 'common.settings', labelFallback: 'Settings' }
-        ]
     }
 ];
 
@@ -102,8 +91,7 @@ const LEGACY_STARTUP_PAGE_TO_VALUE: Record<string, string> = {
     mods: 'client:mods',
     'server-dashboard': 'server:server-dashboard',
     'server-library': 'server:server-library',
-    'server-settings': 'server:server-settings',
-    'tools-dashboard': 'tools:tools-dashboard'
+    'server-settings': 'server:server-settings'
 };
 
 function isFeatureVisible(featureFlag: StartupPageDefinition['featureFlag'] | StartupModeDefinition['featureFlag'], options: StartupPageOptions) {
@@ -176,7 +164,7 @@ export function resolveStartupDestination(startPageSetting: unknown, options: St
     const normalizedValue = normalizeStartupPageValue(startPageSetting, options);
     const [mode, view] = normalizedValue.split(':');
 
-    if (mode === 'launcher' || mode === 'server' || mode === 'client' || mode === 'tools') {
+    if (mode === 'launcher' || mode === 'server' || mode === 'client') {
         return { mode, view };
     }
 

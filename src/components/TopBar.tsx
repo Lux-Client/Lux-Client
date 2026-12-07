@@ -10,7 +10,6 @@ import WindowControls from './WindowControls';
 import CloudTransferPanel from './cloud/CloudTransferPanel';
 import NotificationBell from './cloud/NotificationBell';
 import { useLuxAccount } from '../context/LuxAccountContext';
-import ActionBar from './ActionBar';
 import { useNotification } from '../context/NotificationContext';
 import { cn } from '../lib/utils';
 import { Button } from './ui/button';
@@ -24,7 +23,7 @@ import {
 } from './ui/dropdown-menu';
 import {
   Search, ChevronDown, ChevronLeft, ChevronRight, Newspaper, Rocket,
-  Download, Gamepad2, Server, UserPlus, Trash2, LogOut, Zap, Wrench,
+  Download, Gamepad2, Server, UserPlus, Trash2, LogOut,
   UserCircle2, Cloud as CloudIcon
 } from 'lucide-react';
 
@@ -45,6 +44,8 @@ type TopBarProps = {
   activeDownloads: any;
   appSettings: any;
   isCommandPaletteAvailable: boolean;
+  onOpenActivity?: (name: string) => void;
+  onStopActivity?: (name: string) => void;
 };
 
 function TopBar({
@@ -63,7 +64,9 @@ function TopBar({
   runningInstances,
   activeDownloads,
   appSettings,
-  isCommandPaletteAvailable
+  isCommandPaletteAvailable,
+  onOpenActivity,
+  onStopActivity
 }: TopBarProps) {
   const { t } = useTranslation();
   const luxAccount = useLuxAccount();
@@ -71,7 +74,6 @@ function TopBar({
   const searchPosition = (extensions && extensions.headerLayout && extensions.headerLayout.search) || 'center';
   const [accounts, setAccounts] = useState([]);
   const [liveSkin, setLiveSkin] = useState(null);
-  const [actionBarOpen, setActionBarOpen] = useState(false);
 
   useEffect(() => {
     if (userProfile?.access_token) {
@@ -165,6 +167,43 @@ function TopBar({
   const runningCount = Object.keys(runningInstances).filter(k => runningInstances[k] === 'running').length;
   const activeDownloadEntries = Object.entries(activeDownloads);
   const activeDownloadCount = activeDownloadEntries.length;
+
+  // Everything the status pill can show: running/starting/installing instances and servers,
+  // plus installs that only report download progress so far.
+  const activityEntries = (() => {
+    const map = new Map<string, { name: string; status: string; progress: number | null }>();
+    for (const [name, status] of Object.entries(runningInstances || {})) {
+      if (!status || status === 'stopped') continue;
+      map.set(name, { name, status: String(status), progress: null });
+    }
+    for (const [name, data] of activeDownloadEntries as [string, any][]) {
+      const existing = map.get(name);
+      const progress = Number.isFinite(Number(data?.progress)) ? Number(data.progress) : null;
+      if (existing) existing.progress = progress;
+      else map.set(name, { name, status: 'installing', progress });
+    }
+    const order = { running: 0, launching: 1, starting: 1, installing: 2 };
+    return [...map.values()].sort((a, b) => (order[a.status] ?? 3) - (order[b.status] ?? 3) || a.name.localeCompare(b.name));
+  })();
+  const busyCount = activityEntries.filter(e => e.status !== 'running').length;
+
+  const activityLabel = (status: string) => {
+    switch (status) {
+      case 'running': return t('common.running', 'Running');
+      case 'launching':
+      case 'starting': return t('common.starting', 'Starting...');
+      case 'installing': return t('common.installing', 'Installing...');
+      case 'stopping': return t('common.stopping', 'Stopping...');
+      case 'error': return t('common.error', 'Error');
+      default: return status;
+    }
+  };
+
+  const pillText = runningCount > 0
+    ? `${runningCount} ${t('common.running')}`
+    : busyCount > 0
+      ? activityLabel(activityEntries.find(e => e.status !== 'running')?.status || 'installing')
+      : t('common.idle');
   const isClientPageEnabled = isFeatureEnabled('openClientPage');
   const modeButtons = [
     {
@@ -176,11 +215,6 @@ function TopBar({
       value: 'server',
       label: t('common.server', 'Server'),
       icon: Server
-    },
-    {
-      value: 'tools',
-      label: t('common.useful_tools', 'Useful Tools'),
-      icon: Wrench
     },
     ...(isClientPageEnabled ? [{
       value: 'client',
@@ -347,34 +381,71 @@ function TopBar({
           </DropdownMenu>
         )}
 
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-10 gap-2 rounded-xl px-2 lg:px-3 text-sm hidden sm:flex"
-        >
-          <div className={cn('w-1.5 h-1.5 rounded-full shrink-0', runningCount > 0 ? 'bg-green-500 animate-pulse' : 'bg-muted-foreground/50')} />
-          <span className="text-muted-foreground hidden lg:inline">
-            {runningCount === 0 ? t('common.idle') : `${runningCount} ${t('common.running')}`}
-          </span>
-        </Button>
-
-        <TooltipProvider>
-          <Tooltip>
-            <TooltipTrigger asChild>
-              <Button
-                variant="ghost"
-                size="sm"
-                className="h-10 w-10 rounded-xl p-0"
-                onClick={() => setActionBarOpen(true)}
-              >
-                <Zap className="h-4 w-4 text-muted-foreground" />
-              </Button>
-            </TooltipTrigger>
-            <TooltipContent side="bottom">
-              <p>{t('action_bar.title')}</p>
-            </TooltipContent>
-          </Tooltip>
-        </TooltipProvider>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="h-10 gap-2 rounded-xl px-2 lg:px-3 text-sm hidden sm:flex"
+              title={t('topbar.activity_hint', 'Show what is running')}
+            >
+              <div className={cn(
+                'w-1.5 h-1.5 rounded-full shrink-0',
+                runningCount > 0 ? 'bg-green-500 animate-pulse' : busyCount > 0 ? 'bg-amber-400 animate-pulse' : 'bg-muted-foreground/50'
+              )} />
+              <span className="text-muted-foreground hidden lg:inline">{pillText}</span>
+              <ChevronDown className="h-3 w-3 text-muted-foreground/70 hidden lg:inline" />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="w-72">
+            <DropdownMenuLabel className="text-[10px] uppercase tracking-wider">{t('topbar.activity', 'Activity')}</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {activityEntries.length === 0 ? (
+              <div className="px-2 py-3 text-xs text-muted-foreground">
+                {t('topbar.activity_empty', 'Nothing is running or installing right now.')}
+              </div>
+            ) : (
+              activityEntries.map((entry) => (
+                <DropdownMenuItem
+                  key={entry.name}
+                  className="flex-col items-stretch gap-1 py-2 cursor-pointer"
+                  onSelect={() => onOpenActivity?.(entry.name)}
+                >
+                  <div className="flex items-center gap-2">
+                    <div className={cn(
+                      'w-1.5 h-1.5 rounded-full shrink-0',
+                      entry.status === 'running' ? 'bg-green-500' : entry.status === 'error' ? 'bg-red-500' : 'bg-amber-400 animate-pulse'
+                    )} />
+                    <span className="flex-1 min-w-0 truncate text-sm font-medium">{entry.name}</span>
+                    <span className="text-[11px] text-muted-foreground shrink-0">
+                      {activityLabel(entry.status)}{entry.progress !== null && entry.status === 'installing' ? ` ${entry.progress}%` : ''}
+                    </span>
+                    {entry.status === 'running' && onStopActivity && (
+                      <Button
+                        variant="ghost"
+                        size="sm"
+                        className="h-6 px-2 text-[11px] text-destructive hover:text-destructive"
+                        onClick={(e) => { e.preventDefault(); e.stopPropagation(); onStopActivity(entry.name); }}
+                      >
+                        {t('common.stop', 'Stop')}
+                      </Button>
+                    )}
+                  </div>
+                  {entry.status === 'installing' && entry.progress !== null && (
+                    <div className="h-1 w-full bg-muted rounded-full overflow-hidden">
+                      <div className="h-full bg-primary transition-all duration-300 rounded-full" style={{ width: `${entry.progress}%` }} />
+                    </div>
+                  )}
+                  <span className="text-[11px] text-muted-foreground">
+                    {entry.status === 'running'
+                      ? t('topbar.activity_open_console', 'Click to open the instance and its live log')
+                      : t('topbar.activity_open_progress', 'Click to follow the progress in the log')}
+                  </span>
+                </DropdownMenuItem>
+              ))
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
 
         <Separator orientation="vertical" className="h-6" />
 
@@ -518,7 +589,6 @@ function TopBar({
         <WindowControls isMaximized={isMaximized} />
       </div>
 
-      <ActionBar open={actionBarOpen} onOpenChange={setActionBarOpen} />
     </div>
   );
 }

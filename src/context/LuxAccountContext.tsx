@@ -87,6 +87,13 @@ export const useLuxAccount = () => useContext(LuxAccountContext);
 
 const OFFLINE_CODES = new Set(['offline', 'server_unreachable']);
 
+// Failures where the server simply did not answer properly (e.g. while it is being
+// redeployed). The session is fine, so the profile is kept and loaded again later.
+const TRANSIENT_CODES = new Set(['offline', 'server_unreachable', 'timeout', 'server_error', 'rate_limited']);
+
+const RETRY_DELAYS_MS = [3000, 6000, 12000, 30000, 60000];
+const FOCUS_RELOAD_MIN_GAP_MS = 15000;
+
 function bridge(): any {
     return (typeof window !== 'undefined' ? (window as any).electronAPI : null) || null;
 }
@@ -95,6 +102,10 @@ export const LuxAccountProvider = ({ children }: { children: React.ReactNode }) 
     const [state, setState] = useState<LuxAccountState>(INITIAL);
     const mounted = useRef(true);
     const stateRef = useRef(state);
+    const retryTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const retryAttempt = useRef(0);
+    const lastReloadAt = useRef(0);
+    const reloadRef = useRef<() => Promise<void>>(async () => {});
 
     useEffect(() => { stateRef.current = state; }, [state]);
 
@@ -110,6 +121,11 @@ export const LuxAccountProvider = ({ children }: { children: React.ReactNode }) 
             return;
         }
 
+        if (retryTimer.current) {
+            clearTimeout(retryTimer.current);
+            retryTimer.current = null;
+        }
+        lastReloadAt.current = Date.now();
         patch({ loading: true });
 
         const accountResult = await api.luxCloudGetAccount();
@@ -142,8 +158,28 @@ export const LuxAccountProvider = ({ children }: { children: React.ReactNode }) 
             api.luxCloudListDevices()
         ]);
 
-        const failure = [meResult, devicesResult].find((r) => r && !r.success);
-        const offline = Boolean(failure && OFFLINE_CODES.has(failure.error));
+        const failure = [meResult, devicesResult].find((r) => !r || !r.success);
+        const failureCode = failure ? (failure?.error || 'unknown_error') : null;
+        const transient = Boolean(failureCode && TRANSIENT_CODES.has(failureCode));
+        const offline = Boolean(failureCode && (OFFLINE_CODES.has(failureCode) || transient));
+        const meOk = Boolean(meResult && meResult.success);
+        const devicesOk = Boolean(devicesResult && devicesResult.success);
+
+        // The main process may have signed out in the meantime (revoked device); a fresh
+        // account-changed event reloads then, so do not show stale data as signed in.
+        const signedOutMeanwhile = failureCode === 'unauthorized' || failureCode === 'device_revoked';
+        if (signedOutMeanwhile) {
+            const again = await api.luxCloudGetAccount();
+            if (again && again.success && !again.account.loggedIn) {
+                await reloadRef.current();
+                return;
+            }
+        }
+
+        // Keep what we already know when the server just did not answer, instead of
+        // wiping the profile until the launcher is restarted.
+        const prev = stateRef.current;
+        const keepPrevious = prev.loggedIn && prev.user && account.user && prev.user.id === account.user.id;
 
         patch({
             loading: false,
@@ -153,14 +189,30 @@ export const LuxAccountProvider = ({ children }: { children: React.ReactNode }) 
             deepLinkReady: account.deepLinkReady !== false,
             sessionUnreadable: false,
             packaging: account.packaging || null,
-            user: (meResult && meResult.success && meResult.me.user) || account.user,
+            user: (meOk && meResult.me.user) || (keepPrevious ? prev.user : null) || account.user,
             device: account.device,
-            settings: meResult && meResult.success ? meResult.me.settings : null,
-            quota: meResult && meResult.success ? meResult.me.quota : null,
-            devices: devicesResult && devicesResult.success ? devicesResult.devices : [],
-            error: failure && !offline ? { code: failure.error, message: failure.message } : null
+            settings: meOk ? meResult.me.settings : (keepPrevious ? prev.settings : null),
+            quota: meOk ? meResult.me.quota : (keepPrevious ? prev.quota : null),
+            devices: devicesOk ? devicesResult.devices : (keepPrevious ? prev.devices : []),
+            error: failure && !offline ? { code: failureCode as string, message: failure?.message || 'Could not load the Lux profile.' } : null
         });
+
+        if (failure && (transient || failureCode === 'unauthorized') && retryAttempt.current < 30) {
+            // Retry with growing gaps until the server is back (e.g. after a redeploy).
+            const delay = RETRY_DELAYS_MS[Math.min(retryAttempt.current, RETRY_DELAYS_MS.length - 1)];
+            retryAttempt.current += 1;
+            if (mounted.current) {
+                retryTimer.current = setTimeout(() => {
+                    retryTimer.current = null;
+                    void reloadRef.current();
+                }, delay);
+            }
+        } else {
+            retryAttempt.current = 0;
+        }
     }, [patch]);
+
+    useEffect(() => { reloadRef.current = reload; }, [reload]);
 
     useEffect(() => {
         mounted.current = true;
@@ -168,12 +220,31 @@ export const LuxAccountProvider = ({ children }: { children: React.ReactNode }) 
 
         const api = bridge();
         const unsubscribe = api && typeof api.onLuxCloudAccountChanged === 'function'
-            ? api.onLuxCloudAccountChanged(() => { reload(); })
+            ? api.onLuxCloudAccountChanged(() => { retryAttempt.current = 0; reload(); })
             : null;
+
+        // Coming back to the window or back online: if the profile could not be loaded
+        // (server restarted, network gone), try again right away instead of waiting.
+        const reloadIfStale = () => {
+            const current = stateRef.current;
+            const incomplete = current.loggedIn && (current.offline || !current.settings || Boolean(current.error));
+            if (!incomplete || current.loading) return;
+            if (Date.now() - lastReloadAt.current < FOCUS_RELOAD_MIN_GAP_MS) return;
+            retryAttempt.current = 0;
+            void reload();
+        };
+        window.addEventListener('focus', reloadIfStale);
+        window.addEventListener('online', reloadIfStale);
 
         return () => {
             mounted.current = false;
             if (unsubscribe) unsubscribe();
+            window.removeEventListener('focus', reloadIfStale);
+            window.removeEventListener('online', reloadIfStale);
+            if (retryTimer.current) {
+                clearTimeout(retryTimer.current);
+                retryTimer.current = null;
+            }
         };
     }, [reload]);
 
