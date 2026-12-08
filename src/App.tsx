@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
 import { ExtensionProvider } from './context/ExtensionContext';
 import { Analytics } from './services/Analytics';
 import ExtensionSlot from './components/Extensions/ExtensionSlot';
@@ -41,6 +41,7 @@ import BackgroundVideo from './components/BackgroundVideo';
 import WindowControls from './components/WindowControls';
 import AccountSwitcher from './components/AccountSwitcher';
 import CrashModal from './components/CrashModal';
+import ModIssuesModal from './components/ModIssuesModal';
 import JavaRequiredModal from './components/JavaRequiredModal';
 import { resolveModeView, resolveStartupDestination } from './lib/startupPages';
 import { syncCustomFonts } from './services/fontManager';
@@ -717,6 +718,10 @@ function App() {
             }
         });
 
+        const removeModIssuesListener = window.electronAPI?.onModIssues?.((data) => {
+            setModIssues(data || null);
+        });
+
         const removeJavaRequiredListener = window.electronAPI?.onJavaRequired((data) => {
             setRequiredJavaInstallError('');
             setIsInstallingRequiredJava(false);
@@ -815,6 +820,7 @@ function App() {
             if (removeWindowStateListener) removeWindowStateListener();
             if (removeCrashReportListener) removeCrashReportListener();
             if (removeJavaRequiredListener) removeJavaRequiredListener();
+            if (removeModIssuesListener) removeModIssuesListener();
             if (removeInstallFromMarketplaceListener) removeInstallFromMarketplaceListener();
             if (removeOpenModpackCodeListener) removeOpenModpackCodeListener();
             if (removeImportStateListener) removeImportStateListener();
@@ -1057,6 +1063,24 @@ function App() {
     // Click on an entry of the status pill: open that instance (log tab, so starting and
     // installing progress is visible right away) or that server (its console).
     const [openLogsFor, setOpenLogsFor] = useState<string | null>(null);
+    const [openTabFor, setOpenTabFor] = useState<{ name: string; tab: string } | null>(null);
+    const [modIssues, setModIssues] = useState<any>(null);
+
+    // Aus Absturzdialog und Mod-Pruefung: Instanz oeffnen, direkt im passenden Tab.
+    const openInstanceTab = useCallback(async (name: string, tab: string = 'content') => {
+        try {
+            const instances = await window.electronAPI.getInstances();
+            const instance = Array.isArray(instances) ? instances.find((item) => item?.name === name) : null;
+            if (!instance) return;
+            setSelectedServer(null);
+            setSelectedInstance(instance);
+            setOpenTabFor({ name, tab });
+            startTransition(() => {
+                setCurrentMode('launcher');
+                setCurrentView('instance-details');
+            });
+        } catch (e) { }
+    }, []);
 
     const findActivityTarget = async (name: string) => {
         try {
@@ -1358,7 +1382,7 @@ function App() {
             }
 
             if (currentView === 'instance-details' && selectedInstance) {
-                return <InstanceDetails instance={selectedInstance} onBack={handleBackToDashboard} runningInstances={effectiveRunningInstances} onInstanceUpdate={handleInstanceUpdate} isGuest={isGuest} openLogs={openLogsFor === selectedInstance.name} onLogsOpened={() => setOpenLogsFor(null)} />;
+                return <InstanceDetails instance={selectedInstance} onBack={handleBackToDashboard} runningInstances={effectiveRunningInstances} onInstanceUpdate={handleInstanceUpdate} isGuest={isGuest} openLogs={openLogsFor === selectedInstance.name} onLogsOpened={() => setOpenLogsFor(null)} openTab={openTabFor?.name === selectedInstance.name ? openTabFor.tab : null} onTabOpened={() => setOpenTabFor(null)} />;
             }
 
             if (currentView === 'extensions') {
@@ -1603,6 +1627,13 @@ function App() {
                 onFixApplied={() => {
                     console.log('[App] Fix applied, user may retry launch');
                 }}
+                onOpenInstance={openInstanceTab}
+            />
+
+            <ModIssuesModal
+                data={modIssues}
+                onClose={() => setModIssues(null)}
+                onOpenInstance={openInstanceTab}
             />
 
             <JavaRequiredModal

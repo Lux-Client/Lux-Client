@@ -353,7 +353,7 @@ const InstanceCard = React.memo(function InstanceCard({
                   instance.name,
                 );
                 if (!result.success) {
-                  addNotification(`Launch failed: ${result.error}`, "error");
+                  if (!result.modIssues) addNotification(`Launch failed: ${result.error}`, "error");
                 } else {
                   addNotification(`Launching ${instance.name}...`, "info");
                 }

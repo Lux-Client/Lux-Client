@@ -1548,5 +1548,167 @@
         "activity_empty": "Gerade läuft oder installiert nichts.",
         "activity_open_console": "Klicken, um die Instanz mit dem Live-Log zu öffnen",
         "activity_open_progress": "Klicken, um den Fortschritt im Log zu verfolgen"
+    },
+    "crash_v2": {
+        "title_suffix": "ist abgestürzt",
+        "after": "nach {{time}}",
+        "exit": {
+            "access_violation": "Java ist abgestürzt (Zugriffsfehler)",
+            "stack_overrun": "Java ist abgestürzt (Stack-Überlauf)",
+            "stack_overflow": "Stack-Überlauf",
+            "not_responding": "Beendet, weil es nicht mehr reagiert hat",
+            "killed": "Vom System beendet (vermutlich zu wenig Arbeitsspeicher)",
+            "terminated": "Von außen beendet",
+            "generic": "Exit-Code {{code}}",
+            "other": "Exit-Code {{code}}",
+            "clean": "Normal beendet",
+            "unknown": "Kein Exit-Code"
+        },
+        "cat": {
+            "mod_dependencies": {
+                "title": "Deine Mods passen nicht zusammen",
+                "text": "Einige Mods brauchen andere Mods oder andere Versionen, die in dieser Instanz fehlen. Minecraft hat deshalb gar nicht erst gestartet."
+            },
+            "duplicate_mod": {
+                "title": "Eine Mod ist doppelt installiert",
+                "text": "{{mod}} liegt mehrfach im Mods-Ordner. Entferne die zusätzliche Kopie."
+            },
+            "java_version": {
+                "title": "Falsche Java-Version",
+                "text": "Hier wird Java {{required}} gebraucht, benutzt wurde Java {{current}}. Lux kann das passende Java für diese Instanz installieren."
+            },
+            "out_of_memory": {
+                "title": "Minecraft hatte zu wenig Arbeitsspeicher",
+                "text": "Der Arbeitsspeicher dieser Instanz ({{memory}} MB) hat für deine Mods und Einstellungen nicht gereicht."
+            },
+            "heap_reserve": {
+                "title": "Java konnte den Arbeitsspeicher nicht reservieren",
+                "text": "Für diese Instanz ist mehr RAM eingestellt, als Java bekommen konnte. Stell weniger ein oder nutze 64-Bit-Java."
+            },
+            "graphics_driver": {
+                "title": "Problem mit dem Grafiktreiber",
+                "text": "Der Absturz ist im Grafiktreiber passiert. Ein Treiber-Update behebt das in den meisten Fällen."
+            },
+            "mixin": {
+                "title": "Eine Mod passt nicht zu dieser Minecraft-Version",
+                "text": "Eine Mod wollte Minecraft-Code ändern, den es in dieser Version nicht gibt, oder sie verträgt sich nicht mit einer anderen Mod."
+            },
+            "config_corrupt": {
+                "title": "Eine Konfigurationsdatei ist kaputt",
+                "text": "Eine Konfigurationsdatei konnte nicht gelesen werden. Lux kann sie beiseitelegen, die Mod legt dann eine neue an."
+            },
+            "shader": {
+                "title": "Problem mit Shadern",
+                "text": "Der Absturz ist beim Laden der Shader passiert. Schalte die Shader aus, probier ein anderes Shaderpack oder aktualisiere den Grafiktreiber."
+            },
+            "world_corrupt": {
+                "title": "Eine Welt konnte nicht geladen werden",
+                "text": "Ein Teil einer Welt ist beschädigt. Spiel ein Backup dieser Welt ein, falls du eins hast."
+            },
+            "missing_class": {
+                "title": "Einer Mod fehlt etwas",
+                "text": "Eine Mod braucht Code, den es nicht gibt ({{className}}). Meist fehlt eine Abhängigkeit oder eine Mod ist für eine andere Version."
+            },
+            "mod_crash": {
+                "title": "Eine Mod hat das Spiel abstürzen lassen",
+                "text": "Der Fehler kommt aus einer Mod. Aktualisiere sie oder schalte sie aus, um weiterzuspielen."
+            },
+            "native_crash": {
+                "title": "Java ist abgestürzt",
+                "text": "Java selbst ist abgestürzt. Das liegt meistens am Grafiktreiber, an Shadern oder an Mods mit eigenem nativem Code."
+            },
+            "not_responding": {
+                "title": "Minecraft hat nicht mehr reagiert",
+                "text": "Das Spiel hing und wurde geschlossen. Das passiert oft bei zu wenig Arbeitsspeicher oder sehr großen Modpacks."
+            },
+            "killed": {
+                "title": "Minecraft wurde vom System beendet",
+                "text": "Das System hat das Spiel beendet, meistens weil der PC keinen Arbeitsspeicher mehr hatte. Stell weniger RAM ein oder schließ andere Programme."
+            },
+            "game_crash": {
+                "title": "Minecraft ist abgestürzt",
+                "text": "Minecraft hat einen Absturzbericht geschrieben. Lux hat keine bekannte Ursache gefunden, der wichtige Teil steht unten."
+            },
+            "unknown": {
+                "title": "Minecraft wurde unerwartet beendet",
+                "text": "Lux hat keine bekannte Ursache gefunden. Der Log-Ausschnitt unten und das ganze Log helfen bei der Suche."
+            }
+        },
+        "items": {
+            "install": "{{name}} fehlt",
+            "install_version": "{{name}} {{version}} oder neuer fehlt",
+            "required_by": "gebraucht von {{mod}}",
+            "replace": "{{name}} {{found}} ist die falsche Version, gebraucht: {{wanted}}",
+            "remove": "{{name}} entfernen",
+            "requires": "{{name}} braucht {{dependency}} ({{wanted}})",
+            "incompatible": "{{name}} verträgt sich nicht mit {{other}}"
+        },
+        "pre": {
+            "wrong_loader": "{{mod}} ist eine {{modLoader}}-Mod, diese Instanz nutzt {{instanceLoader}}",
+            "duplicate": "{{mod}} ist {{count}}-mal installiert",
+            "wrong_minecraft": "{{mod}} ist für Minecraft {{required}}, diese Instanz ist {{mcVersion}}",
+            "missing_dependency": "{{mod}} braucht {{dependency}}, das fehlt",
+            "dependency_version": "{{mod}} braucht {{dependency}} {{required}}, gefunden: {{found}}",
+            "breaks": "{{mod}} verträgt sich nicht mit {{other}}",
+            "broken_jar": "{{mod}} ist beschädigt und kann nicht gelesen werden"
+        },
+        "culprits": "Wahrscheinlich verursacht von",
+        "culprit_hint": "Gefunden im Absturzbericht, im Stacktrace oder in der Mod-Liste.",
+        "what": "Was ist passiert",
+        "fixes": "Was du tun kannst",
+        "more_found": "Außerdem in deinen Mods gefunden",
+        "excerpt": "Wichtiger Teil des Logs",
+        "excerpt_source": "aus {{source}}, Zeile {{line}}",
+        "no_excerpt": "Es wurde kein Log geschrieben. Minecraft wurde vermutlich beendet, bevor es starten konnte.",
+        "exception": "Fehler",
+        "actions": {
+            "install_dependencies": "Fehlende Mods installieren",
+            "disable_culprits": "{{name}} ausschalten",
+            "disable_all": "Alle {{count}} ausschalten",
+            "update_mods": "Mod-Updates prüfen",
+            "increase_memory": "Mehr Arbeitsspeicher geben",
+            "decrease_memory": "Arbeitsspeicher ändern",
+            "fix_java": "Passendes Java installieren",
+            "update_drivers": "Grafiktreiber aktualisieren",
+            "disable_shaders": "Shader ausschalten",
+            "reset_config_file": "{{file}} zurücksetzen",
+            "reset_config": "Config-Ordner öffnen",
+            "open_backups": "Backups öffnen",
+            "open_worlds": "Welten öffnen",
+            "update_lux": "Lux Client aktualisieren",
+            "upload_log": "Log hochladen & Link kopieren",
+            "open_mods": "Mods öffnen",
+            "open_logs": "Logs öffnen",
+            "copy_log": "Ganzes Log kopieren",
+            "copy_excerpt": "Kopieren",
+            "relaunch": "Neu starten",
+            "close": "Schließen",
+            "open_folder": "Ordner öffnen",
+            "open_report": "Absturzbericht zeigen",
+            "start_anyway": "Trotzdem starten",
+            "show_mods": "Mods ansehen"
+        },
+        "status": {
+            "working": "Wird erledigt...",
+            "done": "Erledigt. Starte neu, um es zu prüfen.",
+            "failed": "Hat nicht geklappt: {{error}}",
+            "installed": "Installiert: {{names}}",
+            "disabled": "Ausgeschaltet: {{names}}",
+            "copied": "Kopiert",
+            "uploaded": "Link kopiert: {{url}}",
+            "memory": "Arbeitsspeicher von {{from}} MB auf {{to}} MB erhöht",
+            "config_reset": "Beiseitegelegt als {{file}}"
+        },
+        "confidence": {
+            "high": "Sicher",
+            "medium": "Wahrscheinlich",
+            "low": "Vermutung"
+        },
+        "mod_check": {
+            "title": "Probleme mit den Mods gefunden",
+            "text": "Lux hat die Mods von {{instance}} vor dem Start geprüft. Mit diesen Problemen würde das Spiel sehr wahrscheinlich abstürzen.",
+            "errors": "Muss behoben werden",
+            "warnings": "Kann Probleme machen"
+        }
     }
 }

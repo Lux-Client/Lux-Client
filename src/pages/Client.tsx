@@ -233,7 +233,7 @@ function Client() {
             const result = await window.electronAPI.launchGame(instance.name);
             if (result?.success) {
                 setRunning((prev) => ({ ...prev, [instance.name]: 'launching' }));
-            } else {
+            } else if (!result?.modIssues) {
                 addNotification(t('client_page.errors.play', 'Could not start client: {{error}}', { error: result?.error || 'unknown error' }), 'error');
             }
         } catch (error: any) {

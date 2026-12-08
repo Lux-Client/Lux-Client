@@ -68,7 +68,7 @@ const formatCompactNumber = (value: number) => {
     return String(num);
 };
 
-function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest, openLogs = false, onLogsOpened = undefined }) {
+function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest, openLogs = false, onLogsOpened = undefined, openTab = null, onTabOpened = undefined }) {
     const { t } = useTranslation();
     const isVanilla = !instance.loader || instance.loader.toLowerCase() === 'vanilla';
     const [activeTab, setActiveTab] = useState('content');
@@ -598,6 +598,14 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
         setSelectedLog(status === 'installing' ? 'install.log' : 'latest.log');
         if (onLogsOpened) onLogsOpened();
     }, [openLogs, status, onLogsOpened]);
+
+    // Aus dem Absturz- oder Mod-Pruefungsdialog: direkt in den passenden Bereich.
+    useEffect(() => {
+        if (!openTab) return;
+        setActiveTab(openTab);
+        if (openTab === 'logs') setSelectedLog('latest.log');
+        if (onTabOpened) onTabOpened();
+    }, [openTab, onTabOpened]);
 
     const prevStatusRef = useRef(status);
     useEffect(() => {
@@ -1256,7 +1264,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
         setLocalPending(true);
         try {
             const result = await window.electronAPI.launchGame(instance.name);
-            if (!result.success) {
+            if (!result.success && !result.modIssues) {
                 addNotification(`Launch failed: ${result.error}`, 'error');
             }
         } catch (e) {
