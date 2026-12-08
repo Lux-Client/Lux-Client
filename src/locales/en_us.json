@@ -391,6 +391,9 @@
             "finished_with_errors": "Update finished with errors",
             "success_count": "{{amount}} updated",
             "failed_count": "{{amount}} failed"
+        },
+        "header": {
+            "mod_count": "{{count}} mods ({{enabled}} enabled)"
         }
     },
     "skins": {
@@ -597,7 +600,15 @@
             "quick_switch_button": "Quick Switch Button",
             "quick_switch_button_desc": "Show a button next to the logo to quickly switch between launcher and server",
             "startup_section": "Startup Section",
-            "startup_subpage": "Startup Subpage"
+            "startup_subpage": "Startup Subpage",
+            "reduce_motion": {
+                "title": "Reduce motion",
+                "desc": "Turns off all animations and moving effects in the launcher."
+            },
+            "accent_from_instance": {
+                "title": "Colors from the instance",
+                "desc": "Instance pages and the Continue playing area take their accent color from the instance icon."
+            }
         },
         "privacy": {
             "title": "Privacy",
@@ -681,7 +692,11 @@
             "focus_mode": "Focus Mode",
             "focus_mode_desc": "Disables resource-intensive UI elements like skin animations.",
             "minimal_mode": "Minimize on game start",
-            "minimal_mode_desc": "Minimize the launcher to the taskbar when a game starts."
+            "minimal_mode_desc": "Minimize the launcher to the taskbar when a game starts.",
+            "mod_check": {
+                "title": "Check mods before starting",
+                "desc": "Finds duplicate mods, mods for another loader or Minecraft version and missing dependencies before the game crashes."
+            }
         },
         "cloud": {
             "title": "Cloud Backup Settings",
@@ -1711,5 +1726,52 @@
             "errors": "Must be fixed",
             "warnings": "Might cause problems"
         }
+    },
+    "launch_time": {
+        "toast": "{{name}} started in {{time}} s",
+        "last": "Last start",
+        "history": "Start times",
+        "launcher": "Launcher",
+        "game": "Game",
+        "none": "No start measured yet",
+        "avg": "Average {{time}} s",
+        "last_value": "Last start: {{time}} s"
+    },
+    "shortcuts": {
+        "title": "Keyboard shortcuts",
+        "tab": "Move between buttons, cards and fields",
+        "enter": "Open or press what is selected",
+        "esc": "Close dialogs and menus",
+        "palette": "Command palette: find instances and pages",
+        "pages": "Go to the pages in the sidebar",
+        "settings": "Open settings",
+        "history": "Back and forward",
+        "help": "Show this overview"
+    },
+    "continue": {
+        "title": "Continue playing",
+        "play": "Continue",
+        "starting": "Starting…",
+        "menu_only": "Main menu only",
+        "world": "World \"{{name}}\"",
+        "server": "Server {{name}}",
+        "open_instance": "Open {{name}}"
+    },
+    "friends": {
+        "title": "Friends",
+        "online_count": "{{count}} online",
+        "requests": "{{count}} request(s)",
+        "online": "Online",
+        "in_menu": "In the main menu",
+        "singleplayer": "Singleplayer",
+        "on_server": "On {{server}}",
+        "on_private_server": "On a private server",
+        "join": "Join",
+        "join_with": "Join with \"{{instance}}\"",
+        "no_instance": "No instance with version {{version}}",
+        "empty": "No friends yet. Add friends in game via the Lux menu.",
+        "nobody_online": "Nobody is online right now ({{count}} offline).",
+        "offline_count": "{{count}} offline",
+        "unavailable": "Could not load friends."
     }
 }

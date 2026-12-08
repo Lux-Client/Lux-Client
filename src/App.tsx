@@ -42,6 +42,8 @@ import WindowControls from './components/WindowControls';
 import AccountSwitcher from './components/AccountSwitcher';
 import CrashModal from './components/CrashModal';
 import ModIssuesModal from './components/ModIssuesModal';
+import KeyboardShortcutsModal from './components/KeyboardShortcutsModal';
+import { useNotification } from './context/NotificationContext';
 import JavaRequiredModal from './components/JavaRequiredModal';
 import { resolveModeView, resolveStartupDestination } from './lib/startupPages';
 import { syncCustomFonts } from './services/fontManager';
@@ -286,6 +288,7 @@ const GUIDE_PROMPT_SESSION_DEFAULTS: Record<GuideMode, boolean> = {
 
 function App() {
     const { t, i18n } = useTranslation();
+    const { addNotification } = useNotification();
     const prefersReducedMotion = useReducedMotion();
     const [currentView, setCurrentView] = useState('dashboard');
     const [isPending, startTransition] = React.useTransition();
@@ -722,6 +725,16 @@ function App() {
             setModIssues(data || null);
         });
 
+        const removeLaunchReadyListener = window.electronAPI?.onLaunchReady?.((data) => {
+            if (!data?.instanceName || !Number.isFinite(data.totalMs)) return;
+            if (appSettingsRef.current?.showLaunchTime === false) return;
+            addNotification(t('launch_time.toast', {
+                name: data.instanceName,
+                time: (data.totalMs / 1000).toLocaleString(i18n.language?.replace('_', '-') || undefined, { maximumFractionDigits: 1, minimumFractionDigits: 1 }),
+                defaultValue: '{{name}} started in {{time}} s'
+            }), 'success', 4000);
+        });
+
         const removeJavaRequiredListener = window.electronAPI?.onJavaRequired((data) => {
             setRequiredJavaInstallError('');
             setIsInstallingRequiredJava(false);
@@ -821,6 +834,7 @@ function App() {
             if (removeCrashReportListener) removeCrashReportListener();
             if (removeJavaRequiredListener) removeJavaRequiredListener();
             if (removeModIssuesListener) removeModIssuesListener();
+            if (removeLaunchReadyListener) removeLaunchReadyListener();
             if (removeInstallFromMarketplaceListener) removeInstallFromMarketplaceListener();
             if (removeOpenModpackCodeListener) removeOpenModpackCodeListener();
             if (removeImportStateListener) removeImportStateListener();
@@ -1063,6 +1077,8 @@ function App() {
     // Click on an entry of the status pill: open that instance (log tab, so starting and
     // installing progress is visible right away) or that server (its console).
     const [openLogsFor, setOpenLogsFor] = useState<string | null>(null);
+    const handleHistoryNavigateRef = useRef<any>(null);
+    const currentModeRef = useRef<string>('launcher');
     const [openTabFor, setOpenTabFor] = useState<{ name: string; tab: string } | null>(null);
     const [modIssues, setModIssues] = useState<any>(null);
 
@@ -1220,6 +1236,8 @@ function App() {
     const handleNavigateBack = () => {
         handleHistoryNavigate('back');
     };
+    handleHistoryNavigateRef.current = handleHistoryNavigate;
+    currentModeRef.current = currentMode;
 
     const handleNavigateForward = () => {
         handleHistoryNavigate('forward');
@@ -1301,7 +1319,63 @@ function App() {
         ? appSettings.pageAnimationPreset
         : DEFAULT_PAGE_ANIMATION_PRESET;
     const activePageTransitionPreset = getPageTransitionPreset(pageAnimationPreset);
-    const shouldAnimatePages = pageAnimationsEnabled && !prefersReducedMotion;
+    const reduceMotion = appSettings.reduceMotion === true;
+    const shouldAnimatePages = pageAnimationsEnabled && !prefersReducedMotion && !reduceMotion;
+
+    // "Weniger Bewegung": eine Klasse am Wurzelelement schaltet per CSS alle Animationen ab.
+    useEffect(() => {
+        document.documentElement.classList.toggle('reduce-motion', reduceMotion);
+    }, [reduceMotion]);
+
+    // Tastatursteuerung: Fokusrahmen nur fuer Tastaturnutzer (nach Tab), nicht nach Mausklicks.
+    // Enter/Leertaste loesen Elemente mit role="button" aus, die keine echten Buttons sind
+    // (Instanzkarten usw.). Dazu ein paar globale Kuerzel, Uebersicht mit "?".
+    const [showShortcuts, setShowShortcuts] = useState(false);
+    useEffect(() => {
+        const root = document.documentElement;
+        const onKeyDown = (e: KeyboardEvent) => {
+            if (e.key === 'Tab') root.classList.add('keyboard-nav');
+            const target = e.target as HTMLElement | null;
+            const typing = !!target && (target.isContentEditable || ['INPUT', 'TEXTAREA', 'SELECT'].includes(target.tagName));
+
+            if ((e.key === 'Enter' || e.key === ' ') && target && !typing
+                && target.getAttribute('role') === 'button' && !['BUTTON', 'A'].includes(target.tagName)) {
+                e.preventDefault();
+                target.click();
+                return;
+            }
+            if (typing) return;
+
+            const mod = e.ctrlKey || e.metaKey;
+            if (e.key === '?' || (e.shiftKey && e.key === '/')) {
+                e.preventDefault();
+                setShowShortcuts((v) => !v);
+                return;
+            }
+            if (e.altKey && e.key === 'ArrowLeft') { e.preventDefault(); handleHistoryNavigateRef.current?.('back'); return; }
+            if (e.altKey && e.key === 'ArrowRight') { e.preventDefault(); handleHistoryNavigateRef.current?.('forward'); return; }
+            if (mod && e.key === ',') { e.preventDefault(); startTransition(() => setCurrentView('settings')); return; }
+            if (mod && /^[1-6]$/.test(e.key)) {
+                const views = {
+                    launcher: ['dashboard', 'library', 'search', 'skins', 'extensions', 'styling'],
+                    server: ['server-dashboard', 'search', 'server-library', 'styling'],
+                    client: ['open-client', 'skins', 'extensions', 'styling', 'mods']
+                }[currentModeRef.current] || [];
+                const view = views[Number(e.key) - 1];
+                if (view) {
+                    e.preventDefault();
+                    startTransition(() => setCurrentView(view));
+                }
+            }
+        };
+        const onMouseDown = () => root.classList.remove('keyboard-nav');
+        window.addEventListener('keydown', onKeyDown);
+        window.addEventListener('mousedown', onMouseDown);
+        return () => {
+            window.removeEventListener('keydown', onKeyDown);
+            window.removeEventListener('mousedown', onMouseDown);
+        };
+    }, []);
 
     useEffect(() => {
         if (!isGuideRunning) {
@@ -1382,7 +1456,7 @@ function App() {
             }
 
             if (currentView === 'instance-details' && selectedInstance) {
-                return <InstanceDetails instance={selectedInstance} onBack={handleBackToDashboard} runningInstances={effectiveRunningInstances} onInstanceUpdate={handleInstanceUpdate} isGuest={isGuest} openLogs={openLogsFor === selectedInstance.name} onLogsOpened={() => setOpenLogsFor(null)} openTab={openTabFor?.name === selectedInstance.name ? openTabFor.tab : null} onTabOpened={() => setOpenTabFor(null)} />;
+                return <InstanceDetails instance={selectedInstance} onBack={handleBackToDashboard} runningInstances={effectiveRunningInstances} onInstanceUpdate={handleInstanceUpdate} isGuest={isGuest} openLogs={openLogsFor === selectedInstance.name} onLogsOpened={() => setOpenLogsFor(null)} openTab={openTabFor?.name === selectedInstance.name ? openTabFor.tab : null} onTabOpened={() => setOpenTabFor(null)} accentFromInstance={appSettings.accentFromInstance !== false} />;
             }
 
             if (currentView === 'extensions') {
@@ -1629,6 +1703,8 @@ function App() {
                 }}
                 onOpenInstance={openInstanceTab}
             />
+
+            {showShortcuts && <KeyboardShortcutsModal onClose={() => setShowShortcuts(false)} />}
 
             <ModIssuesModal
                 data={modIssues}

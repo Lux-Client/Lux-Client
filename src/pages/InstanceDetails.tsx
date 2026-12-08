@@ -24,6 +24,8 @@ import { useLuxAccount } from '../context/LuxAccountContext';
 import { useLuxSync } from '../context/LuxSyncContext';
 import LuxModInstallModal from '../components/LuxModInstallModal';
 import { installLuxClientMod, isLuxModFileName, isLuxModSupported, useLuxModVersions } from '../utils/luxMod';
+import LaunchTimeChip from '../components/LaunchTimeChip';
+import { useImageAccent, accentStyle } from '../utils/imageAccent';
 
 function RetryableListIcon({ src, className, fallback }) {
     const [attempt, setAttempt] = useState(0);
@@ -68,7 +70,7 @@ const formatCompactNumber = (value: number) => {
     return String(num);
 };
 
-function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest, openLogs = false, onLogsOpened = undefined, openTab = null, onTabOpened = undefined }) {
+function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest, openLogs = false, onLogsOpened = undefined, openTab = null, onTabOpened = undefined, accentFromInstance = true }) {
     const { t } = useTranslation();
     const isVanilla = !instance.loader || instance.loader.toLowerCase() === 'vanilla';
     const [activeTab, setActiveTab] = useState('content');
@@ -625,6 +627,10 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
     const { addNotification } = useNotification();
 
     // Lux Client mod: offer it on instances whose version and loader match a published build.
+    const pageAccent = useImageAccent(
+        typeof instance?.icon === 'string' && /^(data:|app-media:\/\/|https?:\/\/|file:\/\/)/.test(instance.icon) ? instance.icon : null,
+        accentFromInstance
+    );
     const luxModVersions = useLuxModVersions();
     const luxModSupported = isLuxModSupported(luxModVersions, instance.version, instance.loader);
     const [luxModStatus, setLuxModStatus] = useState<any>(null);
@@ -1351,7 +1357,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
         : 0;
     const bulkUpdateHasFailures = Boolean(bulkUpdateStatus && bulkUpdateStatus.failedCount > 0);
 
-    const TAB_CLASSES = (id) => `px-6 py-2 font-bold transition-all border-b-2 ${activeTab === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-accent-foreground'}`;
+    const TAB_CLASSES = (id) => `px-4 py-2 text-sm font-semibold transition-colors border-b-2 -mb-px ${activeTab === id ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-accent-foreground'}`;
     const requestTabChange = (targetTab: string) => {
         if (targetTab === activeTab) return;
 
@@ -1423,198 +1429,240 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
     );
 
     return (
-        <div className="h-full flex flex-col bg-transparent">
-            { }
-            <div className="p-8 pb-0 flex items-center gap-6">
-                <div className="w-32 h-32 bg-card rounded-xl flex items-center justify-center text-6xl shadow-2xl border border-border overflow-hidden">
-                    {hasImageIcon ? (
-                        <img src={instance.icon} alt="" className="w-full h-full object-cover" />
-                    ) : (
-                        <span className="text-6xl">{instance.icon || '📦'}</span>
-                    )}
-                </div>
-                <div className="flex-1">
-                    <h1 className="text-4xl font-bold mb-2 text-foreground tracking-tight flex items-center justify-between">
-                        {instance.name}
-                    </h1>
-                    <div className="flex items-center gap-3 text-muted-foreground">
-                        <span className="flex items-center gap-1.5 bg-card px-3 py-1 rounded-full border border-border text-sm">
-                            {instance.loader === 'Forge' && <div className="w-2 h-2 rounded-full bg-blue-200"></div>}
-                            {instance.loader || 'Vanilla'}
-                        </span>
-                        <span className="text-muted-foreground">•</span>
-                        <span className="text-sm font-mono opacity-80">{instance.version}</span>
-                    </div>
-                </div>
-                <div className="flex gap-3">
-                    { }
-                    {isRunning ? (
-                        <button
-                            onClick={() => window.electronAPI.killGame(instance.name)}
-                            className="px-8 py-3 rounded-xl font-bold flex items-center gap-2 transform transition-all bg-red-700 hover:bg-red-600 text-white shadow-md"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                            {t('common.stop')}
-                        </button>
-                    ) : (
-                        <button
-                            onClick={handleLaunch}
-                            className={`px-8 py-3 rounded-xl font-bold flex items-center gap-2 transform transition-all ${status === 'launching' || status === 'installing' || localPending ? 'bg-gray-600/50 text-gray-300 cursor-not-allowed border-gray-500' : 'bg-primary hover:bg-primary-hover text-black shadow-md border-transparent'}`}
-                            disabled={status === 'launching' || status === 'installing' || localPending}
-                        >
-                            {status === 'launching' || localPending ? (
-                                <>
-                                    <svg className="animate-spin h-5 w-5 text-white/80" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                    {localPending ? t('common.starting') : t('common.launching')}
-                                </>
-                            ) : status === 'installing' ? (
-                                <>
-                                    <svg className="animate-spin h-5 w-5 text-white/80" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                        <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-                                        <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                                    </svg>
-                                    {t('common.installing')}
-                                </>
-                            ) : (
-                                <>
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
-                                    {t('common.play')}
-                                </>
-                            )}
-                        </button>
-                    )}
-
-                    { }
-                    <button onClick={() => setShowSettings(true)} className="p-3 rounded-xl bg-card hover:bg-accent text-foreground font-bold border border-border transition-colors" title={t('settings.title')}>
-                        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
-                    </button>
-
-                    { }
-                    <div className="relative" ref={menuRef}>
-                        <button
-                            onClick={() => setShowMenu(!showMenu)}
-                            className="p-3 rounded-xl bg-card hover:bg-accent text-foreground font-bold border border-border transition-colors"
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
-                            </svg>
-                        </button>
-                        {showMenu && (
-                            <div className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-xl shadow-2xl z-50 overflow-hidden text-sm">
-                                <button
-                                    onClick={() => {
-                                        setShowMenu(false);
-                                        setShowLuxModPicker(true);
-                                    }}
-                                    className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors text-primary"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
-                                    {t('lux_mod.picker.title', 'Install Lux Client')}
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        window.electronAPI.openInstanceFolder(instance.name);
-                                        setShowMenu(false);
-                                    }}
-                                    className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
-                                    {t('common.open_folder')}
-                                </button>
-                                <button
-                                    onClick={async () => {
-                                        setShowMenu(false);
-                                        addNotification('Exporting instance...', 'info');
-                                        try {
-                                            const res = await window.electronAPI.exportInstance(instance.name);
-                                            if (res.success) addNotification(`Exported to ${res.path}`, 'success');
-                                            else if (res.error !== 'Cancelled') addNotification(`Export failed: ${res.error}`, 'error');
-                                        } catch (e) {
-                                            addNotification(`Export failed: ${e.message}`, 'error');
-                                        }
-                                    }}
-                                    className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
-                                    {t('instance_details.actions.export_mcpack')}
-                                </button>
-                                <button
-                                    onClick={async () => {
-                                        addNotification('Preparing export...', 'info');
-
-                                        try {
-                                            const [modsRes, packsRes, shadersRes] = await Promise.all([
-                                                window.electronAPI.getMods(instance.name),
-                                                window.electronAPI.getResourcePacks(instance.name),
-                                                window.electronAPI.getShaders(instance.name)
-                                            ]);
-
-                                            if (modsRes.success) setMods(modsRes.mods);
-                                            if (packsRes.success) setResourcePacks(packsRes.packs);
-                                            if (shadersRes.success) setShaders(shadersRes.shaders);
-
-                                            setCodeModalMode('export');
-                                            setShowCodeModal(true);
-                                        } catch (e) {
-                                            console.error('Failed to prepare export:', e);
-                                            addNotification('Failed to load content for export', 'error');
-                                        } finally {
-                                            setShowMenu(false);
-                                        }
-                                    }}
-                                    className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
-                                    </svg>
-                                    {t('instance_details.actions.export_code')}
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setShowMenu(false);
-                                        setShowCollaborate(true);
-                                    }}
-                                    className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-                                    </svg>
-                                    {t('dashboard.context.collaborate', 'Collaborate')}
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setShowMenu(false);
-                                        setShowBackupManager(true);
-                                    }}
-                                    className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors text-primary"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-8l-4-4m0 0l-4-4m4-4v12" />
-                                    </svg>
-                                    {t('instance_details.actions.backup_manager')}
-                                </button>
-                                <button
-                                    onClick={() => {
-                                        setShowMenu(false);
-                                        setShowReinstall(true);
-                                    }}
-                                    className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors text-yellow-500"
-                                >
-                                    <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
-                                    {t('instance_details.actions.reinstall')}
-                                </button>
-                            </div>
+        <div className="h-full flex flex-col bg-transparent" style={accentStyle(pageAccent)}>
+            <div className="relative border-b border-border">
+                {/* Farbschleier aus dem Instanz-Icon */}
+                <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/15 to-transparent" />
+                <div className="relative px-6 pt-4 flex items-center gap-4">
+                    <div className="w-14 h-14 shrink-0 bg-card rounded-lg flex items-center justify-center shadow-md border border-border overflow-hidden">
+                        {hasImageIcon ? (
+                            <img src={instance.icon} alt="" className="w-full h-full object-cover" />
+                        ) : (
+                            <span className="text-3xl">{instance.icon || '📦'}</span>
                         )}
                     </div>
-                </div>
-            </div>
+                    <div className="flex-1 min-w-0">
+                        <h1 className="truncate text-xl font-bold text-foreground tracking-tight">{instance.name}</h1>
+                        <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+                            <span className="rounded-full border border-border bg-card/70 px-2.5 py-0.5">{instance.loader || 'Vanilla'}</span>
+                            <span className="font-mono">{instance.version}</span>
+                            {!isVanilla && mods.length > 0 && (
+                                <span>{t('instance_details.header.mod_count', { count: mods.length, enabled: mods.filter((m) => m.enabled).length })}</span>
+                            )}
+                            <LaunchTimeChip instanceName={instance.name} />
+                        </div>
+                    </div>
+                    <ExtensionSlot name="instance.details" context={{ instanceName: instance.name, status, isRunning }} className="flex shrink-0 gap-2 overflow-visible empty:hidden" />
+                    {showLuxModOffer && (
+                        <div className="flex shrink-0 items-center rounded-lg border border-primary/40 bg-primary/10" title={t('lux_mod.offer_hint', 'Lux Client is available for {{loader}} {{version}}. Restart the game afterwards for the full Lux experience.', { loader: 'Fabric', version: instance.version })}>
+                            <button
+                                type="button"
+                                onClick={handleInstallLuxMod}
+                                disabled={installingLuxMod || status === 'installing'}
+                                className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold text-primary hover:text-foreground disabled:opacity-50 disabled:cursor-not-allowed transition"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
+                                {installingLuxMod
+                                    ? t('common.installing', 'Installing...')
+                                    : luxModStatus.updateAvailable
+                                        ? t('lux_mod.update', 'Update Lux Client')
+                                        : t('lux_mod.install', 'Install Lux Client')}
+                            </button>
+                            <button
+                                type="button"
+                                onClick={dismissLuxBanner}
+                                className="border-l border-primary/30 px-1.5 py-1.5 text-muted-foreground hover:text-foreground transition"
+                                title={t('lux_mod.dismiss', 'Hide')}
+                                aria-label={t('lux_mod.dismiss', 'Hide')}
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                            </button>
+                        </div>
+                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                        { }
+                        {isRunning ? (
+                            <button
+                                onClick={() => window.electronAPI.killGame(instance.name)}
+                                className="px-5 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transform transition-all bg-red-700 hover:bg-red-600 text-white shadow-md"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
+                                {t('common.stop')}
+                            </button>
+                        ) : (
+                            <button
+                                onClick={handleLaunch}
+                                className={`px-5 py-2 rounded-lg text-sm font-bold flex items-center gap-2 transform transition-all ${status === 'launching' || status === 'installing' || localPending ? 'bg-gray-600/50 text-gray-300 cursor-not-allowed border-gray-500' : 'bg-primary hover:bg-primary-hover text-black shadow-md border-transparent'}`}
+                                disabled={status === 'launching' || status === 'installing' || localPending}
+                            >
+                                {status === 'launching' || localPending ? (
+                                    <>
+                                        <svg className="animate-spin h-5 w-5 text-white/80" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        {localPending ? t('common.starting') : t('common.launching')}
+                                    </>
+                                ) : status === 'installing' ? (
+                                    <>
+                                        <svg className="animate-spin h-5 w-5 text-white/80" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                            <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
+                                            <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                                        </svg>
+                                        {t('common.installing')}
+                                    </>
+                                ) : (
+                                    <>
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
+                                        {t('common.play')}
+                                    </>
+                                )}
+                            </button>
+                        )}
 
-            { }
-            <div className="px-8 mt-4">
-                <ExtensionSlot name="instance.details" context={{ instanceName: instance.name, status, isRunning }} className="w-full flex gap-4 overflow-visible" />
+                        { }
+                        <button onClick={() => setShowSettings(true)} className="p-2 rounded-lg bg-card/80 hover:bg-accent text-foreground font-bold border border-border transition-colors" title={t('settings.title')}>
+                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" /><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" /></svg>
+                        </button>
+
+                        { }
+                        <div className="relative" ref={menuRef}>
+                            <button
+                                onClick={() => setShowMenu(!showMenu)}
+                                className="p-2 rounded-lg bg-card/80 hover:bg-accent text-foreground font-bold border border-border transition-colors"
+                            >
+                                <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M12 5v.01M12 12v.01M12 19v.01M12 6a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2zm0 7a1 1 0 110-2 1 1 0 010 2z" />
+                                </svg>
+                            </button>
+                            {showMenu && (
+                                <div className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-xl shadow-2xl z-50 overflow-hidden text-sm">
+                                    <button
+                                        onClick={() => {
+                                            setShowMenu(false);
+                                            setShowLuxModPicker(true);
+                                        }}
+                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors text-primary"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
+                                        {t('lux_mod.picker.title', 'Install Lux Client')}
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            window.electronAPI.openInstanceFolder(instance.name);
+                                            setShowMenu(false);
+                                        }}
+                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M3 7v10a2 2 0 002 2h14a2 2 0 002-2V9a2 2 0 00-2-2h-6l-2-2H5a2 2 0 00-2 2z" /></svg>
+                                        {t('common.open_folder')}
+                                    </button>
+                                    <button
+                                        onClick={async () => {
+                                            setShowMenu(false);
+                                            addNotification('Exporting instance...', 'info');
+                                            try {
+                                                const res = await window.electronAPI.exportInstance(instance.name);
+                                                if (res.success) addNotification(`Exported to ${res.path}`, 'success');
+                                                else if (res.error !== 'Cancelled') addNotification(`Export failed: ${res.error}`, 'error');
+                                            } catch (e) {
+                                                addNotification(`Export failed: ${e.message}`, 'error');
+                                            }
+                                        }}
+                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4" /></svg>
+                                        {t('instance_details.actions.export_mcpack')}
+                                    </button>
+                                    <button
+                                        onClick={async () => {
+                                            addNotification('Preparing export...', 'info');
+
+                                            try {
+                                                const [modsRes, packsRes, shadersRes] = await Promise.all([
+                                                    window.electronAPI.getMods(instance.name),
+                                                    window.electronAPI.getResourcePacks(instance.name),
+                                                    window.electronAPI.getShaders(instance.name)
+                                                ]);
+
+                                                if (modsRes.success) setMods(modsRes.mods);
+                                                if (packsRes.success) setResourcePacks(packsRes.packs);
+                                                if (shadersRes.success) setShaders(shadersRes.shaders);
+
+                                                setCodeModalMode('export');
+                                                setShowCodeModal(true);
+                                            } catch (e) {
+                                                console.error('Failed to prepare export:', e);
+                                                addNotification('Failed to load content for export', 'error');
+                                            } finally {
+                                                setShowMenu(false);
+                                            }
+                                        }}
+                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z" />
+                                        </svg>
+                                        {t('instance_details.actions.export_code')}
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            setShowMenu(false);
+                                            setShowCollaborate(true);
+                                        }}
+                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-muted-foreground" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+                                        </svg>
+                                        {t('dashboard.context.collaborate', 'Collaborate')}
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            setShowMenu(false);
+                                            setShowBackupManager(true);
+                                        }}
+                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors text-primary"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 16v1a2 2 0 002 2h12a2 2 0 002-2v-1m-4-8l-4-4m0 0l-4-4m4-4v12" />
+                                        </svg>
+                                        {t('instance_details.actions.backup_manager')}
+                                    </button>
+                                    <button
+                                        onClick={() => {
+                                            setShowMenu(false);
+                                            setShowReinstall(true);
+                                        }}
+                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors text-yellow-500"
+                                    >
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15" /></svg>
+                                        {t('instance_details.actions.reinstall')}
+                                    </button>
+                                </div>
+                            )}
+                        </div>
+                    </div>
+                </div>
+
+                <div className="relative px-6 mt-3 flex gap-1" role="tablist">
+                    <button onClick={() => requestTabChange('content')} className={TAB_CLASSES('content')}>{t('instance_details.tabs.content')}</button>
+
+                    <button onClick={() => requestTabChange('files')} className={TAB_CLASSES('files')}>{t('instance_details.tabs.files', 'Files')}</button>
+                    <button onClick={() => requestTabChange('worlds')} className={TAB_CLASSES('worlds')}>{t('instance_details.tabs.worlds')}</button>
+                    <button onClick={() => requestTabChange('logs')} className={TAB_CLASSES('logs')}>{t('instance_details.tabs.logs')}</button>
+                    {luxAccount?.loggedIn && (
+                        <button onClick={() => requestTabChange('cloud')} className={TAB_CLASSES('cloud')}>
+                            <span className="flex items-center gap-1.5">
+                                {t('instance_details.tabs.cloud', 'Cloud')}
+                                <CloudStatusBadge
+                                    status={luxSync ? luxSync.statusFor(instance.name, instance.instanceId) : 'local'}
+                                    compact
+                                />
+                            </span>
+                        </button>
+                    )}
+                </div>
             </div>
 
             <LuxModInstallModal
@@ -1628,68 +1676,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                 initialName={instance.name}
             />
 
-            {showLuxModOffer && (
-                <div className="px-8 mt-4">
-                    <div className="flex items-center justify-between gap-4 rounded-xl border border-primary/40 bg-primary/10 px-4 py-3">
-                        <div className="min-w-0">
-                            <div className="text-sm font-bold text-foreground">
-                                {luxModStatus.updateAvailable
-                                    ? t('lux_mod.update_title', 'A new Lux Client version is available')
-                                    : t('lux_mod.offer_title', 'Do you also want to install the Lux Client mod?')}
-                            </div>
-                            <div className="text-xs text-muted-foreground">
-                                {t('lux_mod.offer_hint', 'Lux Client is available for {{loader}} {{version}}. Restart the game afterwards for the full Lux experience.', { loader: 'Fabric', version: instance.version })}
-                            </div>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                        <button
-                            type="button"
-                            onClick={handleInstallLuxMod}
-                            disabled={installingLuxMod || status === 'installing'}
-                            className="shrink-0 px-4 py-2 rounded-xl text-sm font-bold bg-primary text-black hover:opacity-90 disabled:opacity-50 disabled:cursor-not-allowed transition"
-                        >
-                            {installingLuxMod
-                                ? t('common.installing', 'Installing...')
-                                : luxModStatus.updateAvailable
-                                    ? t('lux_mod.update', 'Update Lux Client')
-                                    : t('lux_mod.install', 'Install Lux Client')}
-                        </button>
-                        <button
-                            type="button"
-                            onClick={dismissLuxBanner}
-                            className="p-2 rounded-lg text-muted-foreground hover:text-foreground hover:bg-accent transition"
-                            title={t('lux_mod.dismiss', 'Hide')}
-                            aria-label={t('lux_mod.dismiss', 'Hide')}
-                        >
-                            <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" /></svg>
-                        </button>
-                        </div>
-                    </div>
-                </div>
-            )}
-
-            { }
-            <div className="px-8 mt-4 flex gap-2 border-b border-border">
-                <button onClick={() => requestTabChange('content')} className={TAB_CLASSES('content')}>{t('instance_details.tabs.content')}</button>
-
-                <button onClick={() => requestTabChange('files')} className={TAB_CLASSES('files')}>{t('instance_details.tabs.files', 'Files')}</button>
-                <button onClick={() => requestTabChange('worlds')} className={TAB_CLASSES('worlds')}>{t('instance_details.tabs.worlds')}</button>
-                <button onClick={() => requestTabChange('logs')} className={TAB_CLASSES('logs')}>{t('instance_details.tabs.logs')}</button>
-                {luxAccount?.loggedIn && (
-                    <button onClick={() => requestTabChange('cloud')} className={TAB_CLASSES('cloud')}>
-                        <span className="flex items-center gap-1.5">
-                            {t('instance_details.tabs.cloud', 'Cloud')}
-                            <CloudStatusBadge
-                                status={luxSync ? luxSync.statusFor(instance.name, instance.instanceId) : 'local'}
-                                compact
-                            />
-                        </span>
-                    </button>
-                )}
-            </div>
-
-            { }
-            <div className="flex-1 overflow-hidden p-8 pt-4">
+            <div className="flex-1 overflow-hidden px-6 pt-3 pb-4">
                 {activeTab === 'cloud' && (
                     <div className="h-full overflow-y-auto">
                         <div className="max-w-2xl">
@@ -1703,36 +1690,39 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
 
                 {activeTab === 'content' && (
                     <div className="h-full flex flex-col min-h-0">
-                        <div className="sticky top-0 z-20 flex justify-between items-center mb-4 py-2 bg-background backdrop-blur-xl -mx-8 px-8 border-b border-border animate-in fade-in slide-in-from-top-4 duration-500">
-                            <div className="flex gap-1 bg-muted p-1 rounded-xl border border-border">
+                        <div className="flex flex-wrap justify-between items-center gap-3 mb-3">
+                            <div className="flex gap-1 bg-muted p-1 rounded-lg border border-border">
                                 {!isVanilla && (
                                     <button
                                         onClick={() => { setContentView('mods'); setLocalSearchQuery(''); }}
-                                        className={`flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold transition-all duration-300 ${contentView === 'mods' ? 'bg-primary text-black shadow-lg shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
+                                        className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${contentView === 'mods' ? 'bg-primary text-black shadow-lg shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
                                     >
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 4a2 2 0 114 0v1a1 1 0 001 1h3a1 1 0 011 1v3a1 1 0 01-1 1h-1a2 2 0 100 4h1a1 1 0 011 1v3a1 1 0 01-1 1h-3a1 1 0 01-1-1v-1a2 2 0 10-4 0v1a1 1 0 01-1 1H7a1 1 0 01-1-1v-3a1 1 0 00-1-1H4a2 2 0 110-4h1a1 1 0 001-1V7a1 1 0 011-1h3a1 1 0 001-1V4z" />
                                         </svg>
                                         {t('instance_details.content.mods')}
+                                        {mods.length > 0 && <span className="text-xs opacity-60 tabular-nums">{mods.length}</span>}
                                     </button>
                                 )}
                                 <button
                                     onClick={() => { setContentView('resourcepacks'); setLocalSearchQuery(''); }}
-                                    className={`flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold transition-all duration-300 ${contentView === 'resourcepacks' ? 'bg-primary text-black shadow-lg shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
+                                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${contentView === 'resourcepacks' ? 'bg-primary text-black shadow-lg shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                     </svg>
                                     {t('instance_details.content.resourcepacks')}
+                                    {resourcePacks.length > 0 && <span className="text-xs opacity-60 tabular-nums">{resourcePacks.length}</span>}
                                 </button>
                                 <button
                                     onClick={() => { setContentView('shaders'); setLocalSearchQuery(''); }}
-                                    className={`flex items-center gap-2 px-5 py-2 rounded-xl text-sm font-bold transition-all duration-300 ${contentView === 'shaders' ? 'bg-primary text-black shadow-lg shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
+                                    className={`flex items-center gap-2 px-3.5 py-1.5 rounded-lg text-sm font-semibold transition-colors ${contentView === 'shaders' ? 'bg-primary text-black shadow-lg shadow-sm' : 'text-muted-foreground hover:text-foreground hover:bg-muted'}`}
                                 >
                                     <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-7.714 2.143L11 21l-2.286-6.857L1 12l7.714-2.143L11 3z" />
                                     </svg>
                                     {t('instance_details.content.shaders')}
+                                    {shaders.length > 0 && <span className="text-xs opacity-60 tabular-nums">{shaders.length}</span>}
                                 </button>
                             </div>
 
@@ -1950,7 +1940,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
 
                         {contentView === 'mods' ? (
                             <div
-                                className={`flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar transition-all rounded-xl relative ${isDragging ? 'bg-primary/5 ring-2 ring-primary ring-dashed ring-offset-4 ring-offset-background' : ''}`}
+                                className={`flex-1 overflow-y-auto custom-scrollbar transition-all rounded-xl border border-border bg-card/40 relative ${isDragging ? 'bg-primary/5 ring-2 ring-primary ring-dashed ring-offset-4 ring-offset-background' : ''}`}
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
@@ -1983,28 +1973,28 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                 onDelete={() => handleDeleteMod(mod.name, 'mod')}
                                                 deleteLabel={t('instance_details.content.delete_mod', 'Delete Mod')}
                                             >
-                                            <div className="flex items-center justify-between p-3 bg-card rounded-xl border border-border hover:border-border hover:bg-accent transition-all group">
-                                                <div className="flex min-w-0 items-center gap-4">
+                                            <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-border/60 hover:bg-accent/60 transition-colors group">
+                                                <div className="flex min-w-0 items-center gap-3">
                                                     <RetryableListIcon
                                                         src={mod.icon}
-                                                        className="w-10 h-10 rounded-lg bg-background object-cover"
-                                                        fallback={<div className="w-10 h-10 bg-background rounded-lg flex items-center justify-center text-muted-foreground font-mono text-xs border border-border">{t('instance.jar_label')}</div>}
+                                                        className="w-8 h-8 rounded-md bg-background object-cover"
+                                                        fallback={<div className="w-8 h-8 bg-background rounded-md flex items-center justify-center text-muted-foreground font-mono text-[9px] border border-border">{t('instance.jar_label')}</div>}
                                                     />
                                                     <div className="min-w-0">
-                                                        <div className={`truncate font-bold ${!mod.enabled ? 'text-muted-foreground line-through' : 'text-foreground'}`}>{mod.title || mod.name}</div>
-                                                        <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
+                                                        <div className={`truncate text-sm font-semibold ${!mod.enabled ? 'text-muted-foreground line-through' : 'text-foreground'}`}>{mod.title || mod.name}</div>
+                                                        <div className="flex gap-2 text-[10px] text-muted-foreground">
                                                             <span className="bg-background px-1.5 rounded">{mod.version || 'v?'}</span>
                                                             {authorChip(`mods/${mod.name}`)}
                                                             <span className="truncate opacity-50">{mod.name}</span>
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="flex shrink-0 items-center gap-4">
+                                                <div className="flex shrink-0 items-center gap-2">
                                                     {updates[mod.projectId] && (
                                                         <button
                                                             onClick={() => handleUpdateMod(updates[mod.projectId])}
                                                             disabled={updatingMod === mod.projectId}
-                                                            className={`p-2 rounded-lg transition-all transform ${updatingMod === mod.projectId ? 'bg-green-500/10 text-green-500 animate-pulse' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-black'}`}
+                                                            className={`p-1.5 rounded-md transition-all transform ${updatingMod === mod.projectId ? 'bg-green-500/10 text-green-500 animate-pulse' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-black'}`}
                                                             title={`Update to ${updates[mod.projectId].newVersionNumber}`}
                                                         >
                                                             {updatingMod === mod.projectId ? (
@@ -2033,10 +2023,11 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                     />
                                                     <button
                                                         onClick={() => handleDeleteMod(mod.name, 'mod')}
-                                                        className="flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-red-500 hover:text-white"
+                                                        className="rounded-md p-1.5 text-muted-foreground opacity-60 transition-all hover:bg-red-500/15 hover:text-red-400 group-hover:opacity-100"
+                                                        title={t('instance_details.content.delete_mod', 'Delete Mod')}
+                                                        aria-label={t('instance_details.content.delete_mod', 'Delete Mod')}
                                                     >
                                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg>
-                                                        {t('instance_details.content.delete_mod', 'Delete Mod')}
                                                     </button>
                                                     </>)}
                                                 </div>
@@ -2047,7 +2038,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                             </div>
                         ) : contentView === 'resourcepacks' ? (
                             <div
-                                className={`flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar transition-all rounded-xl relative ${isDragging ? 'bg-primary/5 ring-2 ring-primary ring-dashed ring-offset-4 ring-offset-background' : ''}`}
+                                className={`flex-1 overflow-y-auto custom-scrollbar transition-all rounded-xl border border-border bg-card/40 relative ${isDragging ? 'bg-primary/5 ring-2 ring-primary ring-dashed ring-offset-4 ring-offset-background' : ''}`}
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
@@ -2086,28 +2077,28 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                 onDelete={() => handleDeleteMod(pack.name, 'resourcepack')}
                                                 deleteLabel={t('instance_details.content.delete_resourcepack', 'Delete Resource Pack')}
                                             >
-                                            <div className="flex items-center justify-between p-3 bg-card rounded-xl border border-border hover:border-border hover:bg-accent transition-all group">
-                                                <div className="flex min-w-0 items-center gap-4">
+                                            <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-border/60 hover:bg-accent/60 transition-colors group">
+                                                <div className="flex min-w-0 items-center gap-3">
                                                     <RetryableListIcon
                                                         src={pack.icon}
-                                                        className="w-10 h-10 rounded-lg bg-background object-cover"
-                                                        fallback={<div className="w-10 h-10 bg-background rounded-lg flex items-center justify-center text-muted-foreground font-mono text-[10px] border border-border text-center leading-tight whitespace-pre-line">{t('instance.res_pack_label')}</div>}
+                                                        className="w-8 h-8 rounded-md bg-background object-cover"
+                                                        fallback={<div className="w-8 h-8 bg-background rounded-md flex items-center justify-center text-muted-foreground font-mono text-[7px] border border-border text-center leading-tight whitespace-pre-line">{t('instance.res_pack_label')}</div>}
                                                     />
                                                     <div className="min-w-0">
-                                                        <div className="truncate font-bold text-foreground">{pack.title}</div>
-                                                        <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
+                                                        <div className="truncate text-sm font-semibold text-foreground">{pack.title}</div>
+                                                        <div className="flex gap-2 text-[10px] text-muted-foreground">
                                                             {pack.version && <span className="bg-background px-1.5 rounded">{pack.version}</span>}
                                                             {authorChip(`resourcepacks/${pack.name}`)}
                                                             <span className="truncate opacity-50">{pack.name}</span>
                                                         </div>
                                                     </div>
                                                 </div>
-                                                <div className="flex shrink-0 items-center gap-4">
+                                                <div className="flex shrink-0 items-center gap-2">
                                                     {updates[pack.projectId] && (
                                                         <button
                                                             onClick={() => handleUpdateMod(updates[pack.projectId])}
                                                             disabled={updatingMod === pack.projectId}
-                                                            className={`p-2 rounded-lg transition-all transform ${updatingMod === pack.projectId ? 'bg-green-500/10 text-green-500 animate-pulse' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-black'}`}
+                                                            className={`p-1.5 rounded-md transition-all transform ${updatingMod === pack.projectId ? 'bg-green-500/10 text-green-500 animate-pulse' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-black'}`}
                                                             title={`Update to ${updates[pack.projectId].newVersionNumber}`}
                                                         >
                                                             {updatingMod === pack.projectId ? (
@@ -2124,10 +2115,11 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                     )}
                                                     <button
                                                         onClick={() => handleDeleteMod(pack.name, 'resourcepack')}
-                                                        className="flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-red-500 hover:text-white"
+                                                        className="rounded-md p-1.5 text-muted-foreground opacity-60 transition-all hover:bg-red-500/15 hover:text-red-400 group-hover:opacity-100"
+                                                        title={t('instance_details.content.delete_resourcepack', 'Delete Resource Pack')}
+                                                        aria-label={t('instance_details.content.delete_resourcepack', 'Delete Resource Pack')}
                                                     >
                                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg>
-                                                        {t('instance_details.content.delete_resourcepack', 'Delete Resource Pack')}
                                                     </button>
                                                 </div>
                                             </div>
@@ -2137,7 +2129,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                             </div>
                         ) : contentView === 'shaders' ? (
                             <div
-                                className={`flex-1 overflow-y-auto space-y-2 pr-2 custom-scrollbar transition-all rounded-xl relative ${isDragging ? 'bg-primary/5 ring-2 ring-primary ring-dashed ring-offset-4 ring-offset-background' : ''}`}
+                                className={`flex-1 overflow-y-auto custom-scrollbar transition-all rounded-xl border border-border bg-card/40 relative ${isDragging ? 'bg-primary/5 ring-2 ring-primary ring-dashed ring-offset-4 ring-offset-background' : ''}`}
                                 onDragOver={handleDragOver}
                                 onDragLeave={handleDragLeave}
                                 onDrop={handleDrop}
@@ -2176,16 +2168,16 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                 onDelete={() => handleDeleteMod(shader.name, 'shader')}
                                                 deleteLabel={t('instance_details.content.delete_shader', 'Delete Shader')}
                                             >
-                                            <div className="flex items-center justify-between p-3 bg-card rounded-xl border border-border hover:border-border hover:bg-accent transition-all group">
-                                                <div className="flex min-w-0 items-center gap-4">
+                                            <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-border/60 hover:bg-accent/60 transition-colors group">
+                                                <div className="flex min-w-0 items-center gap-3">
                                                     <RetryableListIcon
                                                         src={shader.icon}
-                                                        className="w-10 h-10 rounded-lg bg-background object-cover"
+                                                        className="w-8 h-8 rounded-md bg-background object-cover"
                                                         fallback={<div className="w-10 h-10 bg-primary/20 rounded-lg flex items-center justify-center text-primary font-mono text-[10px] border border-primary/20 text-center leading-tight whitespace-pre-line">{t('instance.shader_label')}</div>}
                                                     />
                                                     <div className="min-w-0">
-                                                        <div className="truncate font-bold text-foreground">{shader.title}</div>
-                                                        <div className="flex gap-2 text-[10px] text-muted-foreground mt-0.5">
+                                                        <div className="truncate text-sm font-semibold text-foreground">{shader.title}</div>
+                                                        <div className="flex gap-2 text-[10px] text-muted-foreground">
                                                             {authorChip(`shaderpacks/${shader.name}`)}
                                                             <span className="truncate opacity-50">{shader.name}</span>
                                                         </div>
@@ -2198,12 +2190,12 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                         </button>
                                                     </div>
                                                 </div>
-                                                <div className="flex shrink-0 items-center gap-4">
+                                                <div className="flex shrink-0 items-center gap-2">
                                                     {updates[shader.projectId] && (
                                                         <button
                                                             onClick={() => handleUpdateMod(updates[shader.projectId])}
                                                             disabled={updatingMod === shader.projectId}
-                                                            className={`p-2 rounded-lg transition-all transform ${updatingMod === shader.projectId ? 'bg-green-500/10 text-green-500 animate-pulse' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-black'}`}
+                                                            className={`p-1.5 rounded-md transition-all transform ${updatingMod === shader.projectId ? 'bg-green-500/10 text-green-500 animate-pulse' : 'bg-green-500/20 text-green-400 hover:bg-green-500 hover:text-black'}`}
                                                             title={`Update to ${updates[shader.projectId].newVersionNumber}`}
                                                         >
                                                             {updatingMod === shader.projectId ? (
@@ -2220,10 +2212,11 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                     )}
                                                     <button
                                                         onClick={() => handleDeleteMod(shader.name, 'shader')}
-                                                        className="flex items-center gap-1.5 rounded-lg border border-red-500/20 bg-red-500/10 px-3 py-1.5 text-xs font-bold text-red-400 transition-all hover:bg-red-500 hover:text-white"
+                                                        className="rounded-md p-1.5 text-muted-foreground opacity-60 transition-all hover:bg-red-500/15 hover:text-red-400 group-hover:opacity-100"
+                                                        title={t('instance_details.content.delete_shader', 'Delete Shader')}
+                                                        aria-label={t('instance_details.content.delete_shader', 'Delete Shader')}
                                                     >
                                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M9 2a1 1 0 00-.894.553L7.382 4H4a1 1 0 000 2v10a2 2 0 002 2h8a2 2 0 002-2V6a1 1 0 100-2h-3.382l-.724-1.447A1 1 0 0011 2H9zM7 8a1 1 0 012 0v6a1 1 0 11-2 0V8zm5-1a1 1 0 00-1 1v6a1 1 0 102 0V8a1 1 0 00-1-1z" clipRule="evenodd" /></svg>
-                                                        {t('instance_details.content.delete_shader', 'Delete Shader')}
                                                     </button>
                                                 </div>
                                             </div>

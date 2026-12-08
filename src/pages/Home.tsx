@@ -4,6 +4,8 @@ import modOfTheDayData from "../data/modOfTheDay.json";
 import ExtensionSlot from "../components/Extensions/ExtensionSlot";
 import ProjectContextMenu from "../components/ProjectContextMenu";
 import SavedServersSection from "../components/SavedServersSection";
+import ContinuePlaying from "../components/home/ContinuePlaying";
+import FriendsBar from "../components/home/FriendsBar";
 import { useTranslation } from "react-i18next";
 import { useNotification } from "../context/NotificationContext";
 import PageHeader from "../components/layout/PageHeader";
@@ -508,6 +510,39 @@ function Home({
       });
   };
 
+  const heroInstance = recentInstances[0] || null;
+
+  const launchWith = (instance, quickPlay) => {
+    if (isGuest) {
+      addNotification("To do that you have to be logged in", "error");
+      return;
+    }
+    if (runningInstances[instance.name] === "running") {
+      window.electronAPI.killGame(instance.name);
+      return;
+    }
+    if (!quickPlay) {
+      handleLaunch(null, instance);
+      return;
+    }
+    if (quickPlay.server) {
+      handleJoinServer(instance.name, quickPlay.server);
+      return;
+    }
+    if (pendingLaunches[instance.name]) return;
+    setPendingLaunches((prev) => ({ ...prev, [instance.name]: true }));
+    window.electronAPI
+      .launchGame(instance.name, quickPlay)
+      .catch((err) => console.error(err))
+      .finally(() => {
+        setPendingLaunches((prev) => {
+          const n = { ...prev };
+          delete n[instance.name];
+          return n;
+        });
+      });
+  };
+
   const handleJoinServer = (instanceName, address) => {
     if (isGuest) {
       addNotification("To do that you have to be logged in", "error");
@@ -638,13 +673,13 @@ function Home({
             </Button>
           </div>
         )}
-        {section.id === "recent-instances" && recentInstances.length > 0 && (
+        {section.id === "recent-instances" && recentInstances.length > (isEditing ? 0 : 1) && (
           <div className="mb-8">
             <h2 className="text-xs font-medium text-muted-foreground uppercase tracking-wider mb-3">
               {t("home.jump_back_in")}{" "}
             </h2>
             <div className="space-y-1">
-              {recentInstances.map((instance) => {
+              {recentInstances.slice(isEditing ? 0 : 1).map((instance) => {
                 const liveStatus = runningInstances[instance.name];
                 const installStateKey = Object.keys(activeDownloads).find(
                   (k) => k.toLowerCase() === instance.name.toLowerCase(),
@@ -662,6 +697,8 @@ function Home({
                   <div
                     key={instance.name}
                     onClick={() => onInstanceClick(instance)}
+                    role="button"
+                    tabIndex={0}
                     className="group flex items-center gap-3 rounded-lg px-3 py-2.5 cursor-pointer transition-colors hover:bg-accent/50 active:bg-accent"
                   >
                     <div className="w-10 h-10 rounded-lg bg-muted flex items-center justify-center overflow-hidden shrink-0 border border-border">
@@ -1157,6 +1194,30 @@ function Home({
 
       <PageContent>
         <ExtensionSlot name="home.top" className="mb-6" />
+        {heroInstance && !isEditing && (
+          <ContinuePlaying
+            instance={heroInstance}
+            status={
+              Object.keys(activeDownloads).some(
+                (k) => k.toLowerCase() === heroInstance.name.toLowerCase(),
+              )
+                ? "installing"
+                : runningInstances[heroInstance.name]
+            }
+            pending={!!pendingLaunches[heroInstance.name]}
+            accentEnabled={(settings as any)?.accentFromInstance !== false}
+            formatTimeAgo={formatTimeAgo}
+            onLaunch={(quickPlay) => launchWith(heroInstance, quickPlay)}
+            onOpen={() => onInstanceClick(heroInstance)}
+          />
+        )}
+        {!isEditing && (
+          <FriendsBar
+            instances={instances}
+            isGuest={isGuest}
+            onJoin={(name, address) => handleJoinServer(name, address)}
+          />
+        )}
         {isEditing && (
           <div className="mb-4 p-3 bg-primary/10 border border-dashed border-primary/30 rounded-lg text-center">
             <p className="text-sm font-medium text-primary">

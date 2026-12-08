@@ -187,6 +187,9 @@ const InstanceCard = React.memo(function InstanceCard({
   return (
     <div
       onClick={() => onInstanceClick(instance)}
+      role="button"
+      tabIndex={0}
+      aria-label={instance.name}
       className={`group relative rounded-lg border p-3 transition-colors cursor-pointer ${
         isSelected
           ? "border-primary bg-primary/10 ring-1 ring-primary/40"

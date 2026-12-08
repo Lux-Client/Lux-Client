@@ -63,6 +63,8 @@ interface ElectronAPI {
   uploadInstanceLog: (instanceName: string, filename: string) => Promise<any>;
   launchGame: (instanceName: string, quickPlay?: any, launchOptions?: { skipModCheck?: boolean }) => Promise<any>;
   checkInstanceMods: (instanceName: string) => Promise<any>;
+  getLaunchHistory: (instanceName: string) => Promise<{ success: boolean; history: { at: number; totalMs: number; launcherMs: number | null }[]; lastServer: { address: string; at: number } | null }>;
+  getFriends: (options?: { force?: boolean }) => Promise<any>;
   uploadCrashLog: (instanceName: string) => Promise<any>;
   getCrashLog: (instanceName: string) => Promise<any>;
   crashDisableMods: (instanceName: string, fileNames: string[]) => Promise<any>;
@@ -276,6 +278,7 @@ interface ElectronAPI {
   onUpdaterProgress: (callback: IpcCallback) => UnsubscribeFn;
   onCrashReport: (callback: IpcCallback) => UnsubscribeFn;
   onModIssues: (callback: IpcCallback) => UnsubscribeFn;
+  onLaunchReady: (callback: IpcCallback) => UnsubscribeFn;
   onLaunchTimings: (callback: IpcCallback) => UnsubscribeFn;
 
   luxCloudGetAccount: () => Promise<any>;

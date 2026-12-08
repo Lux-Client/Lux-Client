@@ -660,3 +660,24 @@ input[type="color"]::-moz-color-swatch {
     box-shadow: 2px 0 calc(20px * var(--sidebar-glow-intensity, 0)) rgba(var(--primary-color-rgb), calc(0.4 * var(--sidebar-glow-intensity, 0))) !important;
   }
 }
+/* Weniger Bewegung (Einstellung): keine Animationen, keine Uebergaenge. Ladekreise drehen weiter,
+   sonst sieht man nicht, dass etwas passiert. */
+html.reduce-motion *,
+html.reduce-motion *::before,
+html.reduce-motion *::after {
+  animation-duration: 0.001ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.001ms !important;
+  scroll-behavior: auto !important;
+}
+html.reduce-motion .animate-spin {
+  animation-duration: 1s !important;
+  animation-iteration-count: infinite !important;
+}
+
+/* Tastatursteuerung: deutlicher Fokusrahmen, aber nur nach Tab (nicht nach Mausklicks). */
+html.keyboard-nav :focus-visible {
+  outline: 2px solid hsl(var(--ring)) !important;
+  outline-offset: 2px !important;
+  box-shadow: 0 0 0 4px hsl(var(--ring) / 0.25) !important;
+}

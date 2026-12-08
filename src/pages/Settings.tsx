@@ -152,6 +152,10 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
         minimizeOnLaunch: true,
         quitOnGameExit: false,
         animationsExaggerated: false,
+        reduceMotion: false,
+        accentFromInstance: true,
+        modCheckBeforeLaunch: true,
+        showLaunchTime: true,
         copySettingsEnabled: false,
         copySettingsSourceInstance: '',
         instancesPath: '',
@@ -1191,6 +1195,20 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     </div>
                                 )}
                             </div>
+                            <ToggleBox
+                                size="sm"
+                                checked={settings.reduceMotion || false}
+                                onChange={(val) => handleChange('reduceMotion', val)}
+                                label={t('settings.general.reduce_motion.title', 'Reduce motion')}
+                                description={t('settings.general.reduce_motion.desc', 'Turns off all animations and moving effects in the launcher.')}
+                            />
+                            <ToggleBox
+                                size="sm"
+                                checked={settings.accentFromInstance !== false}
+                                onChange={(val) => handleChange('accentFromInstance', val)}
+                                label={t('settings.general.accent_from_instance.title', 'Colors from the instance')}
+                                description={t('settings.general.accent_from_instance.desc', 'Instance pages and the Continue playing area take their accent color from the instance icon.')}
+                            />
                             <ToggleBox                                                                size="sm"                                                                checked={settings.minimizeToTray || false}
                                 onChange={(val) => handleChange('minimizeToTray', val)}
                                 label={t('settings.integration.minimize_to_tray', 'Minimize to Tray')}
@@ -1431,6 +1449,13 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                 onChange={(val) => handleChange('enableDiscordRPC', val)}
                                 label={t('settings.integration.discord_rpc')}
                                 description={t('settings.integration.discord_rpc_desc')}
+                            />
+                            <ToggleBox
+                                size="sm"
+                                checked={settings.modCheckBeforeLaunch !== false}
+                                onChange={(val) => handleChange('modCheckBeforeLaunch', val)}
+                                label={t('settings.integration.mod_check.title', 'Check mods before starting')}
+                                description={t('settings.integration.mod_check.desc', 'Finds duplicate mods, mods for another loader or Minecraft version and missing dependencies before the game crashes.')}
                             />
                             <ToggleBox                                                                size="sm"                                                                checked={settings.autoUploadLogs || false}
                                 onChange={(val) => handleChange('autoUploadLogs', val)}

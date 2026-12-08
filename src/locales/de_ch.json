@@ -136,7 +136,7 @@
         "loading_modpacks": "Modpacks wärdet glade...",
         "loading_mod": "Mod wird glade...",
         "failed_to_load_mod": "Mod vom Tag het nöd chöne glade werde",
-        "played_ago": "Vor {{time}} gspilt",
+        "played_ago": "{{time}} gspilt",
         "other_mod": "Anderi Mod",
         "everything_place": "Alles am rechte Ort.",
         "save_layout": "Layout spichere",

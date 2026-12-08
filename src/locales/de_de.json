@@ -136,7 +136,7 @@
         "loading_modpacks": "Modpacks werden geladen...",
         "loading_mod": "Mod wird geladen...",
         "failed_to_load_mod": "Mod des Tages konnte nicht geladen werden",
-        "played_ago": "Vor {{time}} gespielt",
+        "played_ago": "{{time}} gespielt",
         "other_mod": "Anderer Mod",
         "everything_place": "Alles am richtigen Platz.",
         "save_layout": "Layout speichern",
@@ -391,6 +391,9 @@
             "finished_with_errors": "Update mit Fehlern beendet",
             "success_count": "{{amount}} aktualisiert",
             "failed_count": "{{amount}} fehlgeschlagen"
+        },
+        "header": {
+            "mod_count": "{{count}} Mods ({{enabled}} aktiv)"
         }
     },
     "skins": {
@@ -596,7 +599,15 @@
             "quick_switch_button": "Schnellwechsel-Button",
             "quick_switch_button_desc": "Zeigt neben dem Logo einen Button zum schnellen Wechseln zwischen Client und Server",
             "startup_section": "Startup Section",
-            "startup_subpage": "Startup Subpage"
+            "startup_subpage": "Startup Subpage",
+            "reduce_motion": {
+                "title": "Weniger Bewegung",
+                "desc": "Schaltet alle Animationen und bewegten Effekte im Launcher aus."
+            },
+            "accent_from_instance": {
+                "title": "Farben aus der Instanz",
+                "desc": "Instanzseiten und der Weiterspielen-Bereich übernehmen die Akzentfarbe aus dem Instanz-Icon."
+            }
         },
         "privacy": {
             "title": "Datenschutz",
@@ -680,7 +691,11 @@
             "focus_mode": "Fokus-Modus",
             "focus_mode_desc": "Schaltet aufwendige Elemente wie Skin-Animationen ab.",
             "minimal_mode": "Beim Spielstart minimieren",
-            "minimal_mode_desc": "Minimiert den Launcher in die Taskleiste, sobald ein Spiel startet."
+            "minimal_mode_desc": "Minimiert den Launcher in die Taskleiste, sobald ein Spiel startet.",
+            "mod_check": {
+                "title": "Mods vor dem Start prüfen",
+                "desc": "Findet doppelte Mods, Mods für einen anderen Loader oder eine andere Minecraft-Version und fehlende Abhängigkeiten, bevor das Spiel abstürzt."
+            }
         },
         "cloud": {
             "title": "Cloud-Backup-Einstellungen",
@@ -1710,5 +1725,52 @@
             "errors": "Muss behoben werden",
             "warnings": "Kann Probleme machen"
         }
+    },
+    "launch_time": {
+        "toast": "{{name}} gestartet in {{time}} s",
+        "last": "Letzter Start",
+        "history": "Startzeiten",
+        "launcher": "Launcher",
+        "game": "Spiel",
+        "none": "Noch kein Start gemessen",
+        "avg": "Schnitt {{time}} s",
+        "last_value": "Letzter Start: {{time}} s"
+    },
+    "shortcuts": {
+        "title": "Tastenkürzel",
+        "tab": "Zwischen Knöpfen, Karten und Feldern wechseln",
+        "enter": "Ausgewähltes öffnen oder drücken",
+        "esc": "Dialoge und Menüs schließen",
+        "palette": "Befehlspalette: Instanzen und Seiten finden",
+        "pages": "Zu den Seiten in der Seitenleiste",
+        "settings": "Einstellungen öffnen",
+        "history": "Zurück und vor",
+        "help": "Diese Übersicht zeigen"
+    },
+    "continue": {
+        "title": "Weiterspielen",
+        "play": "Weiterspielen",
+        "starting": "Startet…",
+        "menu_only": "Nur Hauptmenü",
+        "world": "Welt „{{name}}“",
+        "server": "Server {{name}}",
+        "open_instance": "{{name}} öffnen"
+    },
+    "friends": {
+        "title": "Freunde",
+        "online_count": "{{count}} online",
+        "requests": "{{count}} Anfrage(n)",
+        "online": "Online",
+        "in_menu": "Im Hauptmenü",
+        "singleplayer": "Einzelspieler",
+        "on_server": "Auf {{server}}",
+        "on_private_server": "Auf einem privaten Server",
+        "join": "Beitreten",
+        "join_with": "Mit „{{instance}}“ beitreten",
+        "no_instance": "Keine Instanz mit Version {{version}} vorhanden",
+        "empty": "Noch keine Freunde. Freunde fügst du im Spiel über das Lux-Menü hinzu.",
+        "nobody_online": "Gerade ist niemand online ({{count}} offline).",
+        "offline_count": "{{count}} offline",
+        "unavailable": "Freunde konnten nicht geladen werden."
     }
 }
