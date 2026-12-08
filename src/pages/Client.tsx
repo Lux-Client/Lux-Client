@@ -203,7 +203,7 @@ function Client() {
     // Lux Client is mandatory in the client: install it, update it, or put it back if it went missing.
     const ensureLuxMod = async (instanceName: string, mcVersion: string) => {
         try {
-            const status = await window.electronAPI.getLuxModStatus(instanceName, { force: true });
+            const status = await window.electronAPI.getLuxModStatus(instanceName, { force: false });
             // No jar published for this version (yet): nothing to enforce.
             if (status?.success && !status.available) return true;
             const needsInstall = !status?.success || !status.installed || status.disabled || status.updateAvailable;
