@@ -681,3 +681,65 @@ html.keyboard-nav :focus-visible {
   outline-offset: 2px !important;
   box-shadow: 0 0 0 4px hsl(var(--ring) / 0.25) !important;
 }
+
+/* Experimentell: eckiges Theme ("Block-Stil"). Nur Form, keine Minecraft-Farben oder -Hintergruende:
+   keine runden Ecken, 2px-Rahmen, harte Schatten ohne Weichzeichner und Knoepfe mit Kanten-Relief. */
+html.theme-blocky {
+  --radius: 0px;
+  --blocky-light: rgba(255, 255, 255, 0.22);
+  --blocky-dark: rgba(0, 0, 0, 0.45);
+}
+html.theme-blocky *,
+html.theme-blocky *::before,
+html.theme-blocky *::after {
+  border-radius: 0 !important;
+}
+html.theme-blocky .border {
+  border-width: 2px;
+}
+/* Nur echte Schatten-Klassen werden hart (keine shadow-none, keine Hover- oder Zustands-Varianten). */
+html.theme-blocky .shadow-sm,
+html.theme-blocky .shadow,
+html.theme-blocky .shadow-md,
+html.theme-blocky .shadow-lg,
+html.theme-blocky .shadow-xl,
+html.theme-blocky .shadow-2xl {
+  --tw-shadow: 4px 4px 0 var(--blocky-dark);
+  --tw-shadow-colored: 4px 4px 0 var(--blocky-dark);
+}
+/* Knoepfe in Akzentfarbe: helle Kante oben links, dunkle unten rechts, beim Druecken umgekehrt. */
+html.theme-blocky button[class~="bg-primary"],
+html.theme-blocky a[class~="bg-primary"],
+html.theme-blocky button[class~="bg-destructive"],
+html.theme-blocky button[class*="bg-red-"]:not([class*="/"]) {
+  box-shadow: inset 2px 2px 0 var(--blocky-light), inset -3px -3px 0 var(--blocky-dark) !important;
+  border: 2px solid rgba(0, 0, 0, 0.55) !important;
+}
+html.theme-blocky button[class~="bg-primary"]:active:not(:disabled),
+html.theme-blocky button[class~="bg-destructive"]:active:not(:disabled) {
+  box-shadow: inset 3px 3px 0 var(--blocky-dark), inset -2px -2px 0 var(--blocky-light) !important;
+  transform: translateY(1px);
+}
+/* Umrandete Knoepfe und Karten-Knoepfe: flaches Relief. */
+html.theme-blocky button.border:not([class~="bg-primary"]),
+html.theme-blocky [role="tab"] {
+  box-shadow: inset 2px 2px 0 rgba(255, 255, 255, 0.05), inset -2px -2px 0 rgba(0, 0, 0, 0.3);
+}
+/* Eingabefelder wirken eingelassen. */
+html.theme-blocky input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.theme-blocky textarea,
+html.theme-blocky select {
+  box-shadow: inset 2px 2px 0 rgba(0, 0, 0, 0.4), inset -1px -1px 0 rgba(255, 255, 255, 0.06) !important;
+}
+/* Aktiver Tab: dicke Unterkante statt Linie. */
+html.theme-blocky .border-b-2 {
+  border-bottom-width: 3px;
+}
+/* Scrollleisten eckig und etwas breiter. */
+html.theme-blocky ::-webkit-scrollbar-thumb {
+  border-radius: 0 !important;
+}
+/* Fokusrahmen eckig. */
+html.theme-blocky :focus-visible {
+  outline-offset: 0 !important;
+}

@@ -1327,6 +1327,12 @@ function App() {
         document.documentElement.classList.toggle('reduce-motion', reduceMotion);
     }, [reduceMotion]);
 
+    // Experimentelles eckiges Theme.
+    const blockyTheme = appSettings.blockyTheme === true;
+    useEffect(() => {
+        document.documentElement.classList.toggle('theme-blocky', blockyTheme);
+    }, [blockyTheme]);
+
     // Tastatursteuerung: Fokusrahmen nur fuer Tastaturnutzer (nach Tab), nicht nach Mausklicks.
     // Enter/Leertaste loesen Elemente mit role="button" aus, die keine echten Buttons sind
     // (Instanzkarten usw.). Dazu ein paar globale Kuerzel, Uebersicht mit "?".

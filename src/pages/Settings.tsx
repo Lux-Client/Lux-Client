@@ -153,6 +153,7 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
         quitOnGameExit: false,
         animationsExaggerated: false,
         reduceMotion: false,
+        blockyTheme: false,
         accentFromInstance: true,
         modCheckBeforeLaunch: true,
         showLaunchTime: true,
@@ -1201,6 +1202,13 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                 onChange={(val) => handleChange('reduceMotion', val)}
                                 label={t('settings.general.reduce_motion.title', 'Reduce motion')}
                                 description={t('settings.general.reduce_motion.desc', 'Turns off all animations and moving effects in the launcher.')}
+                            />
+                            <ToggleBox
+                                size="sm"
+                                checked={settings.blockyTheme || false}
+                                onChange={(val) => handleChange('blockyTheme', val)}
+                                label={t('settings.general.blocky_theme.title', 'Block style (experimental)')}
+                                description={t('settings.general.blocky_theme.desc', 'Square corners, hard edges and buttons with a raised edge, like a block game.')}
                             />
                             <ToggleBox
                                 size="sm"

@@ -607,6 +607,10 @@
             "accent_from_instance": {
                 "title": "Farben aus der Instanz",
                 "desc": "Instanzseiten und der Weiterspielen-Bereich übernehmen die Akzentfarbe aus dem Instanz-Icon."
+            },
+            "blocky_theme": {
+                "title": "Block-Stil (experimentell)",
+                "desc": "Eckige Kanten, harte Schatten und Knöpfe mit erhabenem Rand, wie in einem Blockspiel."
             }
         },
         "privacy": {

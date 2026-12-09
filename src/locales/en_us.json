@@ -608,6 +608,10 @@
             "accent_from_instance": {
                 "title": "Colors from the instance",
                 "desc": "Instance pages and the Continue playing area take their accent color from the instance icon."
+            },
+            "blocky_theme": {
+                "title": "Block style (experimental)",
+                "desc": "Square corners, hard shadows and buttons with a raised edge, like a block game."
             }
         },
         "privacy": {
