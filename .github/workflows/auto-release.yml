@@ -75,6 +75,9 @@ jobs:
             os: macos-latest
             artifact: release-mac
             package_cmd: npx electron-builder --mac --publish never
+            # GitHub hat oft keine freien macOS-Runner ("not acquired by Runner"),
+            # dann soll das Release trotzdem fuer Windows/Linux erscheinen.
+            optional: true
           - id: appimage
             os: ubuntu-latest
             artifact: release-appimage
@@ -89,6 +92,8 @@ jobs:
             package_cmd: npx electron-builder --linux rpm --publish never
 
     runs-on: ${{ matrix.os }}
+    continue-on-error: ${{ matrix.optional == true }}
+    timeout-minutes: 45
     permissions:
       contents: read
       actions: write
@@ -124,8 +129,17 @@ jobs:
       - name: Build
         run: npm run build
 
+      # electron-builder laedt NSIS & Co. von GitHub; ein 504 dabei soll nicht den
+      # ganzen Release kippen, deshalb bis zu drei Versuche.
       - name: Package
-        run: ${{ matrix.package_cmd }}
+        shell: bash
+        run: |
+          for attempt in 1 2 3; do
+            if ${{ matrix.package_cmd }}; then exit 0; fi
+            echo "Package-Versuch $attempt fehlgeschlagen, neuer Versuch in 30 s..."
+            sleep 30
+          done
+          exit 1
         env:
           GH_TOKEN: ${{ github.token }}
           CSC_IDENTITY_AUTO_DISCOVERY: false
@@ -146,6 +160,9 @@ jobs:
 
   release:
     needs: [prepare, build]
+    # Laeuft auch, wenn nur der optionale macOS-Build fehlt; ein echter Fehler bei
+    # Windows/Linux schlaegt weiter fehl, weil deren Dateien unten Pflicht sind.
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -176,6 +193,23 @@ jobs:
           pattern: release-*-${{ needs.prepare.outputs.version }}
           merge-multiple: true
           path: release-artifacts
+
+      # Windows und Linux sind Pflicht, macOS ist optional (siehe build-Matrix).
+      - name: Check build artifacts
+        shell: bash
+        run: |
+            shopt -s nullglob
+            for required in exe AppImage deb rpm; do
+              files=(release-artifacts/*.$required)
+              if [ ${#files[@]} -eq 0 ]; then
+                echo "::error::Kein .$required gebaut, Release abgebrochen."
+                exit 1
+              fi
+            done
+            mac=(release-artifacts/*.dmg release-artifacts/*.zip)
+            if [ ${#mac[@]} -eq 0 ]; then
+              echo "::warning::Kein macOS-Build (kein Runner frei), Release ohne .dmg/.zip."
+            fi
 
       - name: Delete old installer assets from existing release
         if: needs.prepare.outputs.release_id != ''
@@ -226,6 +260,7 @@ jobs:
             gh release edit "$TAG" --draft=false
           fi
 
+          shopt -s nullglob
           gh release upload "$TAG" \
             release-artifacts/*.exe \
             release-artifacts/*.dmg \
