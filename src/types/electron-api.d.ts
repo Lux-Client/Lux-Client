@@ -65,6 +65,13 @@ interface ElectronAPI {
   checkInstanceMods: (instanceName: string) => Promise<any>;
   getLaunchHistory: (instanceName: string) => Promise<{ success: boolean; history: { at: number; totalMs: number; launcherMs: number | null }[]; lastServer: { address: string; at: number } | null }>;
   getFriends: (options?: { force?: boolean }) => Promise<any>;
+  friendRequest?: (name: string) => Promise<{ success: boolean; friends?: boolean; name?: string; error?: string; detail?: string | null }>;
+  friendAction?: (action: 'accept' | 'decline' | 'cancel' | 'remove' | 'block' | 'unblock', uuid: string) => Promise<{ success: boolean; error?: string; detail?: string | null }>;
+  friendMute?: (uuid: string, muted: boolean) => Promise<{ success: boolean; error?: string; detail?: string | null }>;
+  getFriendProfile?: (uuid: string) => Promise<{ success: boolean; profile?: any; error?: string; detail?: string | null }>;
+  getFriendMessages?: (uuid: string, before?: number) => Promise<{ success: boolean; messages?: any[]; more?: boolean; error?: string; detail?: string | null }>;
+  sendFriendMessage?: (uuid: string, text: string, images: Uint8Array[]) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
+  getFriendImage?: (id: string, size?: 'thumb' | 'full') => Promise<{ success: boolean; url?: string; error?: string }>;
   uploadCrashLog: (instanceName: string) => Promise<any>;
   getCrashLog: (instanceName: string) => Promise<any>;
   crashDisableMods: (instanceName: string, fileNames: string[]) => Promise<any>;
