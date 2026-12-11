@@ -13,11 +13,44 @@ const JAVA_PROFILE_OPTIONS = [
     { id: 'zgc', label: 'ZGC (Stable FPS - Java 17+)' }
 ];
 
-function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDelete }) {
+// Gleiche Regel wie backend/utils/jvm-args.js: Tokens ohne "-" (oder "@" fuer eine
+// Argumentdatei) haelt Java fuer die Hauptklasse und startet dann nicht. Der Launcher
+// laesst sie beim Start weg; hier sieht man es schon beim Eintippen.
+const JVM_OPTIONS_WITH_VALUE = new Set([
+    '--add-opens', '--add-exports', '--add-reads', '--add-modules', '--module-path', '-p',
+    '--upgrade-module-path', '--patch-module', '--limit-modules', '--enable-native-access'
+]);
+
+const findIgnoredJvmArgs = (raw: string): string[] => {
+    const tokens: string[] = [];
+    let current = '';
+    let inQuotes = false;
+    let hasToken = false;
+    for (const ch of String(raw || '')) {
+        if (ch === '"') { inQuotes = !inQuotes; hasToken = true; continue; }
+        if (/\s/.test(ch) && !inQuotes) {
+            if (hasToken) { tokens.push(current); current = ''; hasToken = false; }
+            continue;
+        }
+        current += ch;
+        hasToken = true;
+    }
+    if (hasToken) tokens.push(current);
+
+    const ignored: string[] = [];
+    for (let i = 0; i < tokens.length; i += 1) {
+        const token = tokens[i];
+        if (JVM_OPTIONS_WITH_VALUE.has(token) && tokens[i + 1] && !tokens[i + 1].startsWith('-')) { i += 1; continue; }
+        if (token && !token.startsWith('-') && !token.startsWith('@')) ignored.push(token.length > 40 ? `${token.slice(0, 37)}...` : token);
+    }
+    return ignored;
+};
+
+function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDelete, initialTab = 'general' }: any) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
     const animationsEnabled = useAnimationsEnabled();
-    const [activeTab, setActiveTab] = useState('general');
+    const [activeTab, setActiveTab] = useState(initialTab || 'general');
     const [config, setConfig] = useState({ ...instance });
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
@@ -549,6 +582,11 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
                                             spellCheck={false}
                                             className="w-full bg-card border border-border rounded p-3 font-mono text-xs focus:border-primary outline-none transition-colors placeholder:text-muted-foreground resize-y"
                                         />
+                                        {findIgnoredJvmArgs(config.javaArgs || '').length > 0 && (
+                                            <p className="text-xs text-amber-500 px-1">
+                                                {t('instance_settings.java.args_ignored', 'Ignored at launch, Java would take it as the main class and not start: {{args}}', { args: findIgnoredJvmArgs(config.javaArgs || '').join(' ') })}
+                                            </p>
+                                        )}
                                         <p className="text-[10px] text-muted-foreground italic px-1">
                                             {t('instance_settings.java.args_desc', 'Added at launch after the template, separated by spaces or new lines. Your arguments win on conflicts, -Xmx here overrides the memory fields. Use quotes for values with spaces.')}
                                         </p>

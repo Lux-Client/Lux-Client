@@ -1045,6 +1045,7 @@
             "args_label": "Custom Java arguments",
             "args_edit_template": "Edit template as text",
             "args_desc": "Added at launch after the template, separated by spaces or new lines. Your arguments win on conflicts, -Xmx here overrides the memory fields. Use quotes for values with spaces.",
+            "args_ignored": "Ignored at launch, Java would take it as the main class and not start: {{args}}",
             "profile_desc": "Overrides the global launcher setting for this instance.",
             "runtime_label": "Java version for this instance",
             "runtime_default": "Default (global setting / automatic)",
@@ -1625,6 +1626,14 @@
                 "title": "A world could not be loaded",
                 "text": "Part of a world is damaged. Restore a backup of this world if you have one."
             },
+            "jvm_args": {
+                "title": "A Java argument is invalid",
+                "text": "Java did not understand \"{{arg}}\" and never started. This has nothing to do with your mods. It comes from the custom Java arguments in the instance settings, usually text pasted by accident. Lux now leaves such entries out at launch; still remove it there."
+            },
+            "loader_files": {
+                "title": "Instance start files are missing",
+                "text": "Java cannot find the start class {{className}}. Usually files of Minecraft or the mod loader are missing. Repair downloads them again, your mods, worlds and settings stay."
+            },
             "missing_class": {
                 "title": "A mod is missing something it needs",
                 "text": "A mod needs code that isn't there ({{className}}). Usually a dependency is missing or a mod is for another version."
@@ -1696,6 +1705,8 @@
             "open_backups": "Open backups",
             "open_worlds": "Open worlds",
             "update_lux": "Update Lux Client",
+            "open_java_settings": "Open Java arguments",
+            "repair_instance": "Repair instance",
             "upload_log": "Upload log & copy link",
             "open_mods": "Open mods",
             "open_logs": "Open logs",

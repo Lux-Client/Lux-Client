@@ -1044,6 +1044,7 @@
             "args_label": "Eigene Java-Argumente",
             "args_edit_template": "Vorlage als Text bearbeiten",
             "args_desc": "Werden beim Start nach der Vorlage angehängt, getrennt durch Leerzeichen oder Zeilenumbrüche. Bei Konflikten gewinnen deine Argumente, -Xmx hier überschreibt die RAM-Felder. Werte mit Leerzeichen in Anführungszeichen setzen.",
+            "args_ignored": "Wird beim Start weggelassen, sonst hält Java es für die Hauptklasse und startet nicht: {{args}}",
             "profile_desc": "Überschreibt die globale Launcher-Einstellung für diese Instanz.",
             "runtime_label": "Java-Version für diese Instanz",
             "runtime_default": "Standard (globale Einstellung / automatisch)",
@@ -1624,6 +1625,14 @@
                 "title": "Eine Welt konnte nicht geladen werden",
                 "text": "Ein Teil einer Welt ist beschädigt. Spiel ein Backup dieser Welt ein, falls du eins hast."
             },
+            "jvm_args": {
+                "title": "Ein Java-Argument ist ungültig",
+                "text": "Java hat „{{arg}}“ nicht verstanden und ist deshalb gar nicht erst gestartet. Mit deinen Mods hat das nichts zu tun. Das kommt aus den eigenen Java-Argumenten in den Instanz-Einstellungen, meist durch versehentlich eingefügten Text. Lux lässt solche Einträge ab jetzt beim Start weg; entferne ihn trotzdem dort."
+            },
+            "loader_files": {
+                "title": "Startdateien der Instanz fehlen",
+                "text": "Java findet die Startklasse {{className}} nicht. Meist fehlen Dateien von Minecraft oder dem Mod-Loader. Reparieren lädt sie neu, deine Mods, Welten und Einstellungen bleiben."
+            },
             "missing_class": {
                 "title": "Einer Mod fehlt etwas",
                 "text": "Eine Mod braucht Code, den es nicht gibt ({{className}}). Meist fehlt eine Abhängigkeit oder eine Mod ist für eine andere Version."
@@ -1695,6 +1704,8 @@
             "open_backups": "Backups öffnen",
             "open_worlds": "Welten öffnen",
             "update_lux": "Lux Client aktualisieren",
+            "open_java_settings": "Java-Argumente öffnen",
+            "repair_instance": "Instanz reparieren",
             "upload_log": "Log hochladen & Link kopieren",
             "open_mods": "Mods öffnen",
             "open_logs": "Logs öffnen",

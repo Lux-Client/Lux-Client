@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
     AlertTriangle, X, RotateCcw, Upload, FolderOpen, FileText, Copy, Check, Puzzle, Download,
-    Power, MemoryStick, Coffee, MonitorCog, Sparkles, Settings2, Archive, Globe, Loader2, ScrollText
+    Power, MemoryStick, Coffee, MonitorCog, Sparkles, Settings2, Archive, Globe, Loader2, ScrollText, Wrench, SlidersHorizontal
 } from 'lucide-react';
 import { installLuxClientMod } from '../utils/luxMod';
 
@@ -56,7 +56,9 @@ const ACTION_ICONS: Record<string, any> = {
     open_backups: Archive,
     open_worlds: Globe,
     update_lux: Download,
-    open_mods: Puzzle
+    open_mods: Puzzle,
+    open_java_settings: SlidersHorizontal,
+    repair_instance: Wrench
 };
 
 export const describeModIssue = (t: any, issue: any) => t(`crash_v2.pre.${issue.type}`, {
@@ -222,6 +224,16 @@ const CrashModal = ({ isOpen, onClose, crashData, onFixApplied, onOpenInstance }
                         ? { ok: true, text: t('crash_v2.status.config_reset', { file: res.backup }) }
                         : { ok: false, text: res?.error };
                 });
+            case 'repair_instance':
+                // Laedt Minecraft- und Loader-Dateien neu; Mods, Welten und Configs bleiben.
+                return run(action, async () => {
+                    const res = await window.electronAPI.reinstallInstance(instanceName, 'soft');
+                    return { ok: Boolean(res?.success), text: res?.error };
+                });
+            case 'open_java_settings':
+                onClose();
+                onOpenInstance?.(instanceName, 'settings:java');
+                return undefined;
             case 'update_lux':
                 return run(action, async () => {
                     const res = await installLuxClientMod(instanceName, crashData.version);
@@ -295,7 +307,8 @@ const CrashModal = ({ isOpen, onClose, crashData, onFixApplied, onOpenInstance }
         memory: values.memory || '?',
         required: values.required || '?',
         current: values.current || '?',
-        className: values.className || '?'
+        className: values.className || '?',
+        arg: values.arg || '?'
     };
     const visibleItems = items.filter((i) => i.kind !== 'requires' || !items.some((o) => o.kind === 'install' && compact(o.id) === compact(i.dependency)));
     const confidence = analysis?.confidence || 'low';
