@@ -22,7 +22,6 @@ import InstanceCloudPanel from '../components/cloud/InstanceCloudPanel';
 import CloudStatusBadge from '../components/cloud/CloudStatusBadge';
 import { useLuxAccount } from '../context/LuxAccountContext';
 import { useLuxSync } from '../context/LuxSyncContext';
-import LuxModInstallModal from '../components/LuxModInstallModal';
 import { installLuxClientMod, isLuxModFileName, isLuxModSupported, useLuxModVersions } from '../utils/luxMod';
 import LaunchTimeChip from '../components/LaunchTimeChip';
 import { useImageAccent, accentStyle } from '../utils/imageAccent';
@@ -633,19 +632,19 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
 
     const { addNotification } = useNotification();
 
-    // Lux Client mod: offer it on instances whose version and loader match a published build.
     const pageAccent = useImageAccent(
         typeof instance?.icon === 'string' && /^(data:|app-media:\/\/|https?:\/\/|file:\/\/)/.test(instance.icon) ? instance.icon : null,
         accentFromInstance
     );
+    // Lux Client mod: new instances are plain Minecraft now (the mod comes with the Client tab or
+    // as a jar from the website). Here it is only kept up to date where it is already installed.
     const luxModVersions = useLuxModVersions();
     const luxModSupported = isLuxModSupported(luxModVersions, instance.version, instance.loader);
     const [luxModStatus, setLuxModStatus] = useState<any>(null);
     const [installingLuxMod, setInstallingLuxMod] = useState(false);
-    const [showLuxModPicker, setShowLuxModPicker] = useState(false);
 
     const isFabricInstance = String(instance.loader || '').toLowerCase() === 'fabric';
-    const luxBannerKey = `lux-mod-banner-dismissed:${instance.instanceId || instance.name}`;
+    const luxBannerKey = `lux-mod-update-dismissed:${instance.instanceId || instance.name}`;
     const [luxBannerDismissed, setLuxBannerDismissed] = useState(() => {
         try {
             return window.localStorage.getItem(luxBannerKey) === '1';
@@ -708,7 +707,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
 
     const isLockedLuxMod = (fileName) => Boolean(luxModStatus?.locked && isLuxModFileName(fileName));
 
-    const showLuxModOffer = !luxBannerDismissed && luxModSupported && luxModStatus?.available && (!luxModStatus.installed || luxModStatus.disabled || luxModStatus.updateAvailable);
+    const showLuxModOffer = !luxBannerDismissed && luxModSupported && luxModStatus?.available && luxModStatus.installed && !luxModStatus.disabled && luxModStatus.updateAvailable;
 
     const handleCopyLog = () => {
         navigator.clipboard.writeText(log).then(() => {
@@ -1461,7 +1460,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                     </div>
                     <ExtensionSlot name="instance.details" context={{ instanceName: instance.name, status, isRunning }} className="flex shrink-0 gap-2 overflow-visible empty:hidden" />
                     {showLuxModOffer && (
-                        <div className="flex shrink-0 items-center rounded-lg border border-primary/40 bg-primary/10" title={t('lux_mod.offer_hint', 'Lux Client is available for {{loader}} {{version}}. Restart the game afterwards for the full Lux experience.', { loader: 'Fabric', version: instance.version })}>
+                        <div className="flex shrink-0 items-center rounded-lg border border-primary/40 bg-primary/10" title={t('lux_mod.update_title', 'A new Lux Client version is available')}>
                             <button
                                 type="button"
                                 onClick={handleInstallLuxMod}
@@ -1471,9 +1470,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-3.5 w-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
                                 {installingLuxMod
                                     ? t('common.installing', 'Installing...')
-                                    : luxModStatus.updateAvailable
-                                        ? t('lux_mod.update', 'Update Lux Client')
-                                        : t('lux_mod.install', 'Install Lux Client')}
+                                    : t('lux_mod.update', 'Update Lux Client')}
                             </button>
                             <button
                                 type="button"
@@ -1544,16 +1541,6 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                             </button>
                             {showMenu && (
                                 <div className="absolute right-0 top-full mt-2 w-56 bg-card border border-border rounded-xl shadow-2xl z-50 overflow-hidden text-sm">
-                                    <button
-                                        onClick={() => {
-                                            setShowMenu(false);
-                                            setShowLuxModPicker(true);
-                                        }}
-                                        className="w-full text-left px-4 py-3 hover:bg-accent flex items-center gap-3 transition-colors text-primary"
-                                    >
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor"><path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 3v4M3 5h4M6 17v4m-2-2h4m5-16l2.286 6.857L21 12l-5.714 2.143L13 21l-2.286-6.857L5 12l5.714-2.143L13 3z" /></svg>
-                                        {t('lux_mod.picker.title', 'Install Lux Client')}
-                                    </button>
                                     <button
                                         onClick={() => {
                                             window.electronAPI.openInstanceFolder(instance.name);
@@ -1671,17 +1658,6 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                     )}
                 </div>
             </div>
-
-            <LuxModInstallModal
-                open={showLuxModPicker}
-                onClose={() => {
-                    setShowLuxModPicker(false);
-                    refreshLuxModStatus();
-                    if (loadedContentTypesRef.current.mod) loadMods();
-                }}
-                instances={[instance]}
-                initialName={instance.name}
-            />
 
             <div className="flex-1 overflow-hidden px-6 pt-3 pb-4">
                 {activeTab === 'cloud' && (

@@ -617,7 +617,7 @@
         "privacy": {
             "title": "Privacy",
             "analytics_toggle": "Share anonymous usage data",
-            "analytics_toggle_desc": "Lets Lux count active players and downloads (e.g. whether you're currently playing, and what you download). Turn this off to stop sending that data entirely."
+            "analytics_toggle_desc": "Lets Lux Launcher count active players and downloads (e.g. whether you're currently playing, and what you download). Turn this off to stop sending that data entirely."
         },
         "java": {
             "title": "Java Runtime",
@@ -661,19 +661,19 @@
             "show_curseforge_instances": "Show CurseForge Instances in Library",
             "show_curseforge_instances_desc": "If disabled, imported CurseForge external instances are hidden in the Library tab.",
             "uninstall_title": "Uninstall Launcher",
-            "uninstall_desc": "Starts the system uninstaller for Lux and closes the launcher.",
+            "uninstall_desc": "Starts the system uninstaller for Lux Launcher and closes the launcher.",
             "uninstall_btn": "Uninstall Launcher",
             "uninstall_modal_title": "Uninstall Launcher",
-            "uninstall_modal_msg": "Do you really want to start the Lux uninstaller now? The launcher will close.",
+            "uninstall_modal_msg": "Do you really want to start the Lux Launcher uninstaller now? The launcher will close.",
             "uninstall_confirm_btn": "Start Uninstall",
             "uninstall_failed": "Uninstall could not be started.",
-            "external_paths_desc": "Add extra folders that Lux can use to store instances.",
+            "external_paths_desc": "Add extra folders that Lux Launcher can use to store instances.",
             "external_paths_empty": "No external paths configured",
             "external_paths_exists": "This path is already configured",
             "external_paths_label": "Other Launcher Folders",
             "external_paths_placeholder": "Enter an external path",
             "storage_path": "Instance Folder",
-            "storage_path_desc": "Choose where Lux saves instances and worlds.",
+            "storage_path_desc": "Choose where Lux Launcher saves instances and worlds.",
             "storage_path_placeholder": "Select a storage path",
             "storage_path_reset": "Reset to default storage path"
         },
@@ -808,7 +808,7 @@
             "saved": "Saved",
             "search_short": "Search settings...",
             "updates": "Updates",
-            "updates_desc": "Your Lux version and new releases."
+            "updates_desc": "Your Lux Launcher version and new releases."
         },
         "account_bg": {
             "title": "Background",
@@ -826,7 +826,7 @@
         "groups": {
             "auto_list_desc": "Mods from Modrinth that get installed automatically.",
             "auto_mods": "Automatic mods",
-            "auto_mods_desc": "Mods Lux adds to every new instance.",
+            "auto_mods_desc": "Mods Lux Launcher adds to every new instance.",
             "backup_desc": "Back up worlds to Google Drive or Dropbox.",
             "compat_desc": "Only needed if the launcher crashes or stays black.",
             "help": "Help",
@@ -834,16 +834,16 @@
             "instances_desc": "Where instances live and which ones from other launchers show up.",
             "java_desc": "Which Java runtime starts Minecraft.",
             "language": "Language & start",
-            "language_desc": "Which language Lux uses and where it opens.",
-            "maintenance_desc": "Reset or remove Lux when something is broken.",
+            "language_desc": "Which language Lux Launcher uses and where it opens.",
+            "maintenance_desc": "Reset or remove Lux Launcher when something is broken.",
             "memory_desc": "How much RAM Minecraft may use. Applies to all instances without their own value.",
             "on_launch": "When the game starts",
-            "on_launch_desc": "What Lux does while you play.",
+            "on_launch_desc": "What Lux Launcher does while you play.",
             "performance": "Performance",
             "performance_desc": "Make the launcher lighter on older PCs.",
-            "privacy_desc": "What Lux is allowed to send.",
-            "remote_desc": "Control Lux from the companion app.",
-            "update_desc": "Your Lux version and new releases.",
+            "privacy_desc": "What Lux Launcher is allowed to send.",
+            "remote_desc": "Control Lux Launcher from the companion app.",
+            "update_desc": "Your Lux Launcher version and new releases.",
             "window": "Look & behavior",
             "window_desc": "Animations, sounds and what the window does when you close it."
         }
@@ -1199,7 +1199,7 @@
         "chooseLanguageDesc": "Select your preferred language to continue setup.",
         "skipSelection": "Skip Selection (Default: English)",
         "chooseTheme": "Choose Your Theme",
-        "chooseThemeDesc": "Pick your default appearance for Lux. You can change it later in Appearance.",
+        "chooseThemeDesc": "Pick your default appearance for Lux Launcher. You can change it later in Appearance.",
         "darkMode": "Dark Mode",
         "darkModeDesc": "Use Lux Forest as your default theme.",
         "lightMode": "Light Mode",
@@ -1207,16 +1207,16 @@
         "useDarkMode": "Use Dark Mode",
         "useLightMode": "Use Light Mode",
         "chooseStartup": "Choose startup behavior",
-        "chooseStartupDesc": "Select what happens when Lux starts.",
+        "chooseStartupDesc": "Select what happens when Lux Launcher starts.",
         "startupSelectedTab": "Selected startup tab",
-        "useAsStartup": "Use Lux as the startup application"
+        "useAsStartup": "Use Lux Launcher as the startup application"
     },
     "agreement": {
-        "title": "Welcome to Lux",
+        "title": "Welcome to Lux Launcher",
         "desc": "Please read and accept our Privacy Policy (into which we have merged our Terms of Service) to continue. Your privacy and data security are important to us.",
         "checkbox": "I have read and agree to the Privacy Policy",
         "privacy": "Privacy Policy",
-        "start": "Start Lux",
+        "start": "Start Lux Launcher",
         "decline": "Decline",
         "opt_out": "Analytics Opt-Out",
         "privacy_url": "https://lux.pluginhub.de/privacy-policy.html",
@@ -1329,7 +1329,7 @@
         "installing": "Installing Java {{version}}..."
     },
     "guide": {
-        "prompt_title": "Welcome to Lux!",
+        "prompt_title": "Welcome to Lux Launcher!",
         "prompt_desc": "Would you like a quick tour of the features in this section?",
         "prompt_desc_launcher": "Let us guide you through the Launcher and show you all the features.",
         "prompt_desc_server": "Let us guide you through the Server Manager and show you all the features.",
@@ -1348,7 +1348,7 @@
         "mode_switch_title": "Mode Switcher",
         "mode_switch_desc": "Switch between Launcher, Server Manager, Client, and Tools using these buttons in the top bar.",
         "finish_title": "You're all set!",
-        "finish_desc": "You've completed the tour. Enjoy using Lux! You can always restart the guide from Settings.",
+        "finish_desc": "You've completed the tour. Enjoy using Lux Launcher! You can always restart the guide from Settings.",
         "launcher_step1_title": "Welcome to the Launcher",
         "launcher_step1_desc": "This is the main area where you manage and launch your Minecraft instances. Let's take a quick tour!",
         "launcher_step2_title": "Mode Switcher",
@@ -1364,11 +1364,11 @@
         "launcher_step7_title": "Extensions",
         "launcher_step7_desc": "Extend the launcher with community-made plugins and themes.",
         "launcher_step8_title": "Appearance",
-        "launcher_step8_desc": "Customize the look and feel of Lux - colors, fonts, backgrounds, and more.",
+        "launcher_step8_desc": "Customize the look and feel of Lux Launcher - colors, fonts, backgrounds, and more.",
         "launcher_step9_title": "Settings",
         "launcher_step9_desc": "Configure Java, memory, Discord integration, and all other launcher preferences here.",
         "server_step1_title": "Welcome to Server Manager",
-        "server_step1_desc": "Manage your Minecraft servers right from Lux. Let's see what's available!",
+        "server_step1_desc": "Manage your Minecraft servers right from Lux Launcher. Let's see what's available!",
         "server_step2_title": "Server Dashboard",
         "server_step2_desc": "Your server overview - see all running and stopped servers at a glance.",
         "server_step3_title": "Search",
@@ -1376,7 +1376,7 @@
         "server_step4_title": "Library",
         "server_step4_desc": "All your server configurations in one place.",
         "server_step5_title": "Appearance",
-        "server_step5_desc": "Customize the look of Lux from here.",
+        "server_step5_desc": "Customize the look of Lux Launcher from here.",
         "server_step6_title": "Settings",
         "server_step6_desc": "Server-specific settings and configuration.",
         "client_step1_title": "Welcome to the Client",
@@ -1386,9 +1386,9 @@
         "client_step3_title": "Skins",
         "client_step3_desc": "Manage and change your Minecraft skin.",
         "client_step4_title": "Extensions",
-        "client_step4_desc": "Extend Lux with community-made plugins and themes.",
+        "client_step4_desc": "Extend Lux Launcher with community-made plugins and themes.",
         "client_step5_title": "Appearance",
-        "client_step5_desc": "Customize the look and feel of Lux.",
+        "client_step5_desc": "Customize the look and feel of Lux Launcher.",
         "client_step6_title": "Settings",
         "client_step6_desc": "Configure client-specific preferences."
     },
@@ -1596,7 +1596,7 @@
             },
             "java_version": {
                 "title": "Wrong Java version",
-                "text": "This needs Java {{required}}, but Java {{current}} was used. Lux can install the right Java for this instance."
+                "text": "This needs Java {{required}}, but Java {{current}} was used. Lux Launcher can install the right Java for this instance."
             },
             "out_of_memory": {
                 "title": "Minecraft ran out of memory",
@@ -1616,7 +1616,7 @@
             },
             "config_corrupt": {
                 "title": "A config file is broken",
-                "text": "A config file could not be read. Lux can put it aside, the mod then creates a fresh one."
+                "text": "A config file could not be read. Lux Launcher can put it aside, the mod then creates a fresh one."
             },
             "shader": {
                 "title": "Problem with shaders",
@@ -1656,11 +1656,11 @@
             },
             "game_crash": {
                 "title": "Minecraft crashed",
-                "text": "Minecraft wrote a crash report. Lux could not find a known cause, the important part is shown below."
+                "text": "Minecraft wrote a crash report. Lux Launcher could not find a known cause, the important part is shown below."
             },
             "unknown": {
                 "title": "Minecraft closed unexpectedly",
-                "text": "Lux could not find a known cause. The log part below and the full log help to find it."
+                "text": "Lux Launcher could not find a known cause. The log part below and the full log help to find it."
             }
         },
         "items": {
@@ -1737,7 +1737,7 @@
         },
         "mod_check": {
             "title": "Problems with the mods found",
-            "text": "Lux checked the mods of {{instance}} before starting. With these problems the game would most likely crash.",
+            "text": "Lux Launcher checked the mods of {{instance}} before starting. With these problems the game would most likely crash.",
             "errors": "Must be fixed",
             "warnings": "Might cause problems"
         }

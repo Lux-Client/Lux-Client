@@ -48,7 +48,7 @@ export default function LanguageSelectionModal({ onSelect }) {
                             </div>
                         </div>
                         <div className="rounded-2xl border border-border/70 bg-background/55 px-4 py-3">
-                            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Lux</p>
+                            <p className="text-xs uppercase tracking-[0.2em] text-muted-foreground">Lux Launcher</p>
                             <p className="mt-1 text-sm font-medium text-foreground">
                                 {languages.find((lang) => lang.code === i18n.language)?.name || i18n.language}
                             </p>

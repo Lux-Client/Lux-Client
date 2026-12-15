@@ -244,7 +244,7 @@ function TopBar({
       <div className="flex items-center gap-1.5 lg:gap-2.5 shrink-0">
         <ExtensionSlot name="header.left" className="flex min-w-0 items-center gap-2 overflow-hidden no-drag" />
         <div className="w-10 h-10 bg-primary/15 rounded-xl flex items-center justify-center text-primary font-bold text-base border border-primary/20 overflow-hidden">
-          <img src="./icon.png" alt="Lux" className="w-full h-full object-cover" />
+          <img src="./icon.png" alt="Lux Launcher" className="w-full h-full object-cover" />
         </div>
 
         <>
