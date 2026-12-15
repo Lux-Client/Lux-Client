@@ -334,7 +334,11 @@
                 "no_match": "Keine Logs passen zur Suche",
                 "load_more": "Mehr anzeigen (noch {{count}})",
                 "archived_count": "{{count}} archivierte Logs (.log.gz), werden beim Öffnen entpackt"
-            }
+            },
+            "not_running": "D Instanz lauft grad nöd. S Log vom nächschte Start erschiint da.",
+            "show_last_run": "Log vom letschte Start aazeige",
+            "last_run_banner": "D Instanz lauft nöd - das isch s Log vom letschte Start.",
+            "hide_last_run": "Usblände"
         },
         "project": {
             "compatible": "Kompatibel",

@@ -349,7 +349,11 @@
                 "no_match": "No logs match your search",
                 "load_more": "Show more ({{count}} left)",
                 "archived_count": "{{count}} archived logs (.log.gz), unpacked when opened"
-            }
+            },
+            "not_running": "The instance is not running. The log of the next start will appear here.",
+            "show_last_run": "Show log of the last start",
+            "last_run_banner": "Instance is not running - this is the log of the last start.",
+            "hide_last_run": "Hide"
         },
         "project": {
             "compatible": "Compatible",

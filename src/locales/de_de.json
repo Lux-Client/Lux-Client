@@ -349,7 +349,11 @@
                 "no_match": "Keine Logs passen zur Suche",
                 "load_more": "Mehr anzeigen (noch {{count}})",
                 "archived_count": "{{count}} archivierte Logs (.log.gz), werden beim Öffnen entpackt"
-            }
+            },
+            "not_running": "Die Instanz läuft gerade nicht. Das Log vom nächsten Start erscheint hier.",
+            "show_last_run": "Log vom letzten Start anzeigen",
+            "last_run_banner": "Die Instanz läuft nicht - das ist das Log vom letzten Start.",
+            "hide_last_run": "Ausblenden"
         },
         "project": {
             "compatible": "Kompatibel",

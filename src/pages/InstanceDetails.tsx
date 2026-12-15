@@ -107,6 +107,12 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
     const [logFiles, setLogFiles] = useState([]);
     const [selectedLog, setSelectedLog] = useState('latest.log');
     const logRequestRef = useRef(0);
+    // latest.log is the live console of the current run. While the instance is not
+    // running it stays empty, so the output of an old run no longer looks current;
+    // that output is only shown on request (or right after the run ended / crashed)
+    // and is then labelled as the last run.
+    const [showLastRun, setShowLastRun] = useState(false);
+    const keepShownLogRef = useRef(false);
     const [logFilters, setLogFilters] = useState({
         info: true,
         warn: true,
@@ -308,11 +314,18 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
         if (activeTab === 'worlds') {
             loadWorlds();
         }
-        if (activeTab === 'logs') {
-            loadLogFiles();
-            loadLog();
+    }, [activeTab, contentView, instance]);
+    useEffect(() => {
+        if (activeTab !== 'logs') return;
+        loadLogFiles();
+        // The run that just ended is already on screen (with the launcher's own lines,
+        // which latest.log on disk lacks), so it is not swapped for the file.
+        if (keepShownLogRef.current) {
+            keepShownLogRef.current = false;
+            return;
         }
-    }, [activeTab, contentView, instance, selectedLog]);
+        loadLog();
+    }, [activeTab, instance, selectedLog, showLastRun]);
     // Keeps the "Installed" markers in the search view in step with what is actually on
     // disk. Merging the installed ids into the previous state was not enough: a mod the
     // user deleted disappeared from `mods` but its old 'success' entry survived, so the
@@ -530,9 +543,11 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
 
     const loadLog = async () => {
         const requestId = ++logRequestRef.current;
-        if (selectedLog === 'latest.log' && isRunning) {
+        if (selectedLog === 'latest.log' && (isRunning || isLaunching)) {
             const live = await window.electronAPI.getLiveLogs(instance.name);
             if (requestId === logRequestRef.current) setLog(live.join('\n'));
+        } else if (selectedLog === 'latest.log' && !showLastRun) {
+            setLog('');
         } else {
             const res = await window.electronAPI.getLog(instance.name, selectedLog);
             // Archived logs are unpacked on open and a big one takes a moment, so a
@@ -610,7 +625,11 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
             setShowSettings(true);
         } else {
             setActiveTab(openTab);
-            if (openTab === 'logs') setSelectedLog('latest.log');
+            if (openTab === 'logs') {
+                // From the crash dialog: the run is over, show what it wrote.
+                setSelectedLog('latest.log');
+                setShowLastRun(true);
+            }
         }
         if (onTabOpened) onTabOpened();
     }, [openTab, onTabOpened]);
@@ -623,8 +642,19 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
 
         if (wasStopped && isStarting) {
             setLog('');
+            setShowLastRun(false);
+            keepShownLogRef.current = false;
             setActiveTab('logs');
             setSelectedLog(status === 'installing' ? 'install.log' : 'latest.log');
+        }
+
+        // The run ended while this page was open: keep its output readable (crash
+        // reasons are usually at the bottom), but mark it as the last run.
+        const wasActive = prevStatusRef.current === 'running' || prevStatusRef.current === 'launching';
+        const isIdle = !status || status === 'stopped';
+        if (wasActive && isIdle && activeTab === 'logs' && selectedLog === 'latest.log') {
+            keepShownLogRef.current = true;
+            setShowLastRun(true);
         }
 
         prevStatusRef.current = status;
@@ -2483,7 +2513,10 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                 <LogFilePicker
                                     files={logFiles}
                                     value={selectedLog}
-                                    onChange={setSelectedLog}
+                                    onChange={(name) => {
+                                        setShowLastRun(false);
+                                        setSelectedLog(name);
+                                    }}
                                 />
                             </div>
 
@@ -2535,8 +2568,31 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                             fuer eine Oberflaeche, die man bedient, aber nicht fuer ein Log, das
                             man liest und weitergibt. Ohne das liess sich hier keine einzige
                             Zeile markieren, und der Copy-Knopf daneben nimmt immer alles. */}
+                        {selectedLog === 'latest.log' && showLastRun && !isRunning && !isLaunching && (
+                            <div className="flex items-center justify-between gap-3 px-4 py-2 border-b border-border bg-card/70 text-xs text-muted-foreground">
+                                <span>{t('instance_details.logs.last_run_banner', 'Instance is not running - this is the log of the last start.')}</span>
+                                <button
+                                    onClick={() => setShowLastRun(false)}
+                                    className="px-2 py-0.5 rounded-md bg-muted hover:bg-accent text-[10px] font-bold uppercase tracking-wide text-foreground border border-border transition-colors"
+                                >
+                                    {t('instance_details.logs.hide_last_run', 'Hide')}
+                                </button>
+                            </div>
+                        )}
                         <div ref={logContainerRef} className="flex-1 overflow-y-auto p-4 font-mono text-xs text-foreground custom-scrollbar select-text cursor-text">
-                            {visibleLogLines.length > 0 ? (
+                            {selectedLog === 'latest.log' && !showLastRun && !isRunning && !isLaunching && visibleLogLines.length === 0 ? (
+                                <div className="flex flex-col items-center gap-3 py-10 text-center font-sans">
+                                    <div className="text-muted-foreground italic">
+                                        {t('instance_details.logs.not_running', 'The instance is not running. The log of the next start will appear here.')}
+                                    </div>
+                                    <button
+                                        onClick={() => setShowLastRun(true)}
+                                        className="px-3 py-1 bg-muted hover:bg-accent rounded-lg text-xs font-bold text-foreground uppercase tracking-wide border border-border transition-colors"
+                                    >
+                                        {t('instance_details.logs.show_last_run', 'Show log of the last start')}
+                                    </button>
+                                </div>
+                            ) : visibleLogLines.length > 0 ? (
                                 <>
                                     {hiddenLogLineCount > 0 && (
                                         <div className="mb-2 rounded-lg border border-border bg-card/70 px-3 py-1.5 text-[10px] uppercase tracking-wider text-muted-foreground">
