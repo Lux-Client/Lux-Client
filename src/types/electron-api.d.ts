@@ -69,6 +69,8 @@ interface ElectronAPI {
   friendAction?: (action: 'accept' | 'decline' | 'cancel' | 'remove' | 'block' | 'unblock', uuid: string) => Promise<{ success: boolean; error?: string; detail?: string | null }>;
   friendMute?: (uuid: string, muted: boolean) => Promise<{ success: boolean; error?: string; detail?: string | null }>;
   getFriendProfile?: (uuid: string) => Promise<{ success: boolean; profile?: any; error?: string; detail?: string | null }>;
+  getFriendSettings?: () => Promise<{ success: boolean; settings?: { shareServer: boolean }; error?: string; detail?: string | null }>;
+  setFriendSettings?: (patch: { shareServer?: boolean }) => Promise<{ success: boolean; settings?: { shareServer: boolean }; error?: string; detail?: string | null }>;
   getFriendMessages?: (uuid: string, before?: number) => Promise<{ success: boolean; messages?: any[]; more?: boolean; error?: string; detail?: string | null }>;
   sendFriendMessage?: (uuid: string, text: string, images: Uint8Array[]) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
   getFriendImage?: (id: string, size?: 'thumb' | 'full') => Promise<{ success: boolean; url?: string; error?: string }>;

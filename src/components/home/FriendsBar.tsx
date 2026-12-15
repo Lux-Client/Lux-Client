@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Users, LogIn, RefreshCw, ChevronRight, UserPlus } from 'lucide-react';
 import { Button } from '../ui/button';
-import FriendsHub, { FriendAvatar, FriendsData, useDescribeActivity } from './FriendsHub';
+import FriendsHub, { FriendAvatar, FriendsData, FriendStatus } from './FriendsHub';
 
 // Freundesleiste: dieselben Freunde wie in der Lux-Mod. Zeigt, wer gerade was spielt,
 // und startet auf Wunsch die passende eigene Instanz direkt auf dem Server des Freundes.
@@ -30,7 +30,6 @@ export default function FriendsBar({ instances, isGuest, onJoin }: {
     onJoin: (instanceName: string, address: string) => void;
 }) {
     const { t } = useTranslation();
-    const describe = useDescribeActivity();
     const [state, setState] = useState<{ loading: boolean; error?: string; data: FriendsData }>({ loading: true, data: EMPTY });
     const [hub, setHub] = useState<{ open: boolean; initial: { tab?: 'friends' | 'requests' | 'blocked'; chat?: string } | null }>({ open: false, initial: null });
 
@@ -127,7 +126,7 @@ export default function FriendsBar({ instances, isGuest, onJoin }: {
                                 <FriendAvatar uuid={f.uuid} name={f.name} online />
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm font-medium text-foreground">{f.name}</p>
-                                    <p className="truncate text-xs text-muted-foreground">{describe(f)}</p>
+                                    <FriendStatus friend={f} />
                                 </div>
                                 {(f.unread || 0) > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{f.unread}</span>}
                                 {address && (

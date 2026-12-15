@@ -9,6 +9,7 @@ import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger
 } from '../ui/dropdown-menu';
 import { Button } from '../ui/button';
+import { Switch } from '../ui/switch';
 import ConfirmationModal from '../ConfirmationModal';
 import { useNotification } from '../../context/NotificationContext';
 
@@ -17,7 +18,16 @@ import { useNotification } from '../../context/NotificationContext';
    was im Chat steht, kommt ausschliesslich als vom Server neu kodiertes WebP (data:-URL
    aus dem Hauptprozess). */
 
-export type FriendActivity = { kind: 'menu' | 'single' | 'server'; version?: string | null; server?: string | null; address?: string } | null;
+// private: auf einem Server, den der Freund nicht teilt (IP-Server oder Teilen aus).
+// icon: 64x64-Servericon von der Lux-API (nur bekannte grosse oder geteilte Server).
+export type FriendActivity = {
+    kind: 'menu' | 'single' | 'server';
+    version?: string | null;
+    server?: string | null;
+    address?: string;
+    private?: boolean;
+    icon?: string;
+} | null;
 
 export type Friend = {
     uuid: string;
@@ -39,6 +49,7 @@ export type FriendsData = {
     blocked: Person[];
     limit: number;
     maxImages: number;
+    settings?: { shareServer: boolean };
 };
 
 type ChatImage = { id: string; w: number; h: number; tw: number; th: number };
@@ -87,6 +98,57 @@ export function useDescribeActivity() {
         if (a.kind === 'single') return t('friends.singleplayer') + v;
         return t('friends.in_menu') + v;
     }, [t]);
+}
+
+/** Servericon (falls vorhanden) + "Auf Hypixel · 1.21.11" / "Auf einem privaten Server". */
+export function FriendStatus({ friend, className = '' }: { friend: Friend; className?: string }) {
+    const describe = useDescribeActivity();
+    const icon = friend.online && friend.activity?.kind === 'server' && !friend.activity.private ? friend.activity.icon : undefined;
+    const [failed, setFailed] = useState<string | null>(null);
+    return (
+        <p className={`flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground ${className}`}>
+            {icon && failed !== icon && (
+                <img src={icon} alt="" loading="lazy" referrerPolicy="no-referrer" className="h-4 w-4 shrink-0 rounded-sm [image-rendering:pixelated]"
+                    onError={() => setFailed(icon)} />
+            )}
+            <span className="truncate">{describe(friend)}</span>
+        </p>
+    );
+}
+
+/** Kontoeinstellung: Server fuer Lux-Freunde sichtbar (gilt auch in der Mod). */
+function ShareServerToggle({ initial }: { initial?: boolean }) {
+    const { t } = useTranslation();
+    const { addNotification } = useNotification();
+    const [value, setValue] = useState(initial !== false);
+    const [saving, setSaving] = useState(false);
+    useEffect(() => { if (!saving) setValue(initial !== false); }, [initial]);
+    const change = async (next: boolean) => {
+        setValue(next);
+        setSaving(true);
+        try {
+            const res = await window.electronAPI.setFriendSettings?.({ shareServer: next });
+            if (!res?.success) {
+                setValue(!next);
+                addNotification(errorText(t, res), 'error');
+            }
+        } finally {
+            setSaving(false);
+        }
+    };
+    return (
+        <label className="flex cursor-pointer items-start gap-3 border-t border-border px-4 py-3">
+            <div className="min-w-0 flex-1">
+                <p className="text-xs font-medium text-foreground">{t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')}</p>
+                <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                    {value
+                        ? t('friends.share_server_on', 'Freunde sehen Server mit Domain (z. B. play.example.net). Server per IP bleiben privat.')
+                        : t('friends.share_server_off', 'Freunde sehen nur große Server wie Hypixel, sonst "Auf einem privaten Server".')}
+                </p>
+            </div>
+            <Switch checked={value} disabled={saving} onCheckedChange={change} aria-label={t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')} />
+        </label>
+    );
 }
 
 function errorText(t: any, res: any) {
@@ -162,7 +224,6 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
 }) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
-    const describe = useDescribeActivity();
     const [messages, setMessages] = useState<ChatMessage[] | null>(null);
     const [error, setError] = useState<string | null>(null);
     const [more, setMore] = useState(false);
@@ -289,7 +350,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                 <FriendAvatar uuid={friend.uuid} name={friend.name} online={friend.online} />
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{friend.name}</p>
-                    <p className="truncate text-xs text-muted-foreground">{describe(friend)}</p>
+                    <FriendStatus friend={friend} />
                 </div>
                 {friend.activity?.kind === 'server' && friend.activity.address && onJoin && (
                     <Button size="sm" variant={joinInstance ? 'default' : 'outline'} disabled={!joinInstance} className="h-8 gap-1.5"
@@ -432,7 +493,7 @@ function FriendProfile({ friend, onChat, onBack, onAction }: {
                 <img src={`https://mc-heads.net/body/${friend.uuid}/120`} alt="" className="h-40 [image-rendering:pixelated]" onError={(e) => { (e.target as HTMLImageElement).style.display = 'none'; }} />
                 <div className="text-center">
                     <p className="text-lg font-semibold">{friend.name}</p>
-                    <p className="text-xs text-muted-foreground">{describe(friend)}</p>
+                    <FriendStatus friend={friend} className="justify-center" />
                 </div>
                 <div className="flex flex-wrap justify-center gap-2">
                     <Button size="sm" className="gap-1.5" onClick={onChat}><MessageSquare className="h-3.5 w-3.5" />{t('friends.chat', 'Chat')}</Button>
@@ -477,7 +538,6 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
 }) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
-    const describe = useDescribeActivity();
     const [tab, setTab] = useState<Tab>('friends');
     const [view, setView] = useState<View>({ kind: 'none' });
     const [query, setQuery] = useState('');
@@ -617,7 +677,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                                             <FriendAvatar uuid={f.uuid} name={f.name} online={f.online} size={32} />
                                             <div className="min-w-0 flex-1">
                                                 <p className="flex items-center gap-1 truncate text-sm font-medium">{f.name}{f.muted && <BellOff className="h-3 w-3 text-muted-foreground" />}</p>
-                                                <p className="truncate text-xs text-muted-foreground">{describe(f)}</p>
+                                                <FriendStatus friend={f} />
                                             </div>
                                             {(f.unread || 0) > 0 && <span className="rounded-full bg-primary px-1.5 text-[10px] font-semibold text-primary-foreground">{f.unread}</span>}
                                             {friendMenu(f)}
@@ -675,6 +735,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                                 ))}
                             </div>
                         )}
+                        <ShareServerToggle initial={data.settings?.shareServer} />
                     </div>
 
                     {/* Chat / Profil */}
