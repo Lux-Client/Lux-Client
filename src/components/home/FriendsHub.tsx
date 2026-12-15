@@ -537,7 +537,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                     <MoreHorizontal className="h-4 w-4" />
                 </button>
             </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="z-[160]">
+            <DropdownMenuContent align="end" className="z-[160]" onClick={(e) => e.stopPropagation()} onKeyDown={(e) => e.stopPropagation()}>
                 <DropdownMenuItem onClick={() => setView({ kind: 'chat', uuid: f.uuid })}><MessageSquare className="mr-2 h-4 w-4" />{t('friends.chat', 'Chat')}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => setView({ kind: 'profile', uuid: f.uuid })}><User className="mr-2 h-4 w-4" />{t('friends.view_profile', 'Profil ansehen')}</DropdownMenuItem>
                 <DropdownMenuItem onClick={() => run(() => window.electronAPI.friendMute?.(f.uuid, !f.muted))}>
