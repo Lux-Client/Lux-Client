@@ -1,8 +1,8 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import {
-    Ban, BellOff, Bell, Check, ImagePlus, Loader2, LogIn, MessageSquare, MoreHorizontal, Search, Send,
-    UserMinus, UserPlus, User, X, ArrowLeft, Server
+    Ban, BellOff, Bell, Check, CheckCheck, Flag, ImagePlus, Loader2, LogIn, MessageSquare, Mic, MoreHorizontal, Pause, Pencil,
+    Play, Search, Send, Settings, Trash2, UserMinus, UserPlus, User, X, ArrowLeft, Server
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../ui/dialog';
 import {
@@ -12,6 +12,7 @@ import { Button } from '../ui/button';
 import { Switch } from '../ui/switch';
 import ConfirmationModal from '../ConfirmationModal';
 import { useNotification } from '../../context/NotificationContext';
+import { formatDuration, playVoice, Recorder, startRecording, stopVoice } from '../../utils/luxVoice';
 
 /* "Alle Freunde": komplette Liste, Anfragen, Blockierte, Profil und Chat mit Bildern.
    Bilder: Vorschau vor dem Senden nur als lokale blob:-URL der gewaehlten Datei; alles,
@@ -29,10 +30,15 @@ export type FriendActivity = {
     icon?: string;
 } | null;
 
+/** online | away | dnd (do not disturb) | offline - invisible friends are simply offline. */
+export type PresenceStatus = 'online' | 'away' | 'dnd' | 'offline';
+export type OwnStatus = 'online' | 'away' | 'dnd' | 'invisible';
+
 export type Friend = {
     uuid: string;
     name: string;
     online: boolean;
+    status?: PresenceStatus;
     activity: FriendActivity;
     unread?: number;
     muted?: boolean;
@@ -49,10 +55,25 @@ export type FriendsData = {
     blocked: Person[];
     limit: number;
     maxImages: number;
-    settings?: { shareServer: boolean };
+    maxRequests?: number;
+    settings?: { shareServer: boolean; requests?: 'everyone' | 'friends_of_friends' | 'nobody'; status?: OwnStatus };
 };
 
+export const STATUS_DOT: Record<PresenceStatus | 'invisible', string> = {
+    online: 'bg-emerald-500',
+    away: 'bg-amber-400',
+    dnd: 'bg-red-500',
+    offline: 'bg-muted-foreground/40',
+    invisible: 'bg-muted-foreground/40 ring-2 ring-inset ring-muted-foreground',
+};
+
+export function friendStatus(f: Friend): PresenceStatus {
+    if (!f.online) return 'offline';
+    return f.status && f.status !== 'offline' ? f.status : 'online';
+}
+
 type ChatImage = { id: string; w: number; h: number; tw: number; th: number };
+type VoiceInfo = { id: string; ms: number; wave: number[] };
 type ChatMessage = {
     id: number;
     mine: boolean;
@@ -61,6 +82,9 @@ type ChatMessage = {
     text?: string;
     caption?: string;
     images?: ChatImage[];
+    voice?: VoiceInfo;
+    /** time of the last edit, 0 = never edited */
+    edited?: number;
     server?: string | null;
     address?: string | null;
     active?: boolean;
@@ -70,7 +94,8 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
 const CHAT_POLL_MS = 5000;
 
-export function FriendAvatar({ uuid, name, online, size = 36 }: { uuid: string; name: string; online?: boolean; size?: number }) {
+export function FriendAvatar({ uuid, name, online, status, size = 36 }: { uuid: string; name: string; online?: boolean; status?: PresenceStatus | 'invisible'; size?: number }) {
+    const dot = status ?? (online === undefined ? undefined : online ? 'online' : 'offline');
     const [failed, setFailed] = useState(false);
     const px = { width: size, height: size };
     return (
@@ -80,8 +105,8 @@ export function FriendAvatar({ uuid, name, online, size = 36 }: { uuid: string; 
             ) : (
                 <img src={`https://mc-heads.net/avatar/${uuid}/${size}`} alt="" className="rounded-md [image-rendering:pixelated]" style={px} onError={() => setFailed(true)} />
             )}
-            {online !== undefined && (
-                <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card ${online ? 'bg-emerald-500' : 'bg-muted-foreground/40'}`} />
+            {dot !== undefined && (
+                <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card transition-colors ${STATUS_DOT[dot]}`} />
             )}
         </div>
     );
@@ -91,12 +116,14 @@ export function useDescribeActivity() {
     const { t } = useTranslation();
     return useCallback((f: Friend) => {
         if (!f.online) return t('friends.offline', 'Offline');
+        const st = friendStatus(f);
+        const pre = st === 'away' ? `${t('friends.status_away', 'Away')} · ` : st === 'dnd' ? `${t('friends.status_dnd', 'Do not disturb')} · ` : '';
         const a = f.activity;
-        if (!a) return t('friends.online');
+        if (!a) return pre + t('friends.online');
         const v = a.version ? ` · ${a.version}` : '';
-        if (a.kind === 'server') return (a.server ? t('friends.on_server', { server: a.server }) : t('friends.on_private_server')) + v;
-        if (a.kind === 'single') return t('friends.singleplayer') + v;
-        return t('friends.in_menu') + v;
+        if (a.kind === 'server') return pre + (a.server ? t('friends.on_server', { server: a.server }) : t('friends.on_private_server')) + v;
+        if (a.kind === 'single') return pre + t('friends.singleplayer') + v;
+        return pre + t('friends.in_menu') + v;
     }, [t]);
 }
 
@@ -116,38 +143,160 @@ export function FriendStatus({ friend, className = '' }: { friend: Friend; class
     );
 }
 
-/** Kontoeinstellung: Server fuer Lux-Freunde sichtbar (gilt auch in der Mod). */
-function ShareServerToggle({ initial }: { initial?: boolean }) {
+type FriendSettings = NonNullable<FriendsData['settings']>;
+
+function useStatusLabels() {
+    const { t } = useTranslation();
+    return useMemo(() => ({
+        online: { label: t('friends.status_online', 'Online'), hint: t('friends.status_online_hint', 'Friends see you and what you play.') },
+        away: { label: t('friends.status_away', 'Away'), hint: t('friends.status_away_hint', 'You are online but not at the PC.') },
+        dnd: { label: t('friends.status_dnd', 'Do not disturb'), hint: t('friends.status_dnd_hint', 'No sounds or pop-ups for new messages in the game.') },
+        invisible: { label: t('friends.status_invisible', 'Invisible'), hint: t('friends.status_invisible_hint', 'You look offline, but can still chat.') },
+    }), [t]);
+}
+
+/** Saves account-wide friend settings (they apply in the Lux mod too). */
+function useSaveSettings(initial: FriendSettings | undefined, reload: () => Promise<void> | void) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
-    const [value, setValue] = useState(initial !== false);
-    const [saving, setSaving] = useState(false);
-    useEffect(() => { if (!saving) setValue(initial !== false); }, [initial]);
-    const change = async (next: boolean) => {
-        setValue(next);
-        setSaving(true);
+    const [value, setValue] = useState<FriendSettings>({ shareServer: true, requests: 'everyone', status: 'online', ...(initial || {}) });
+    const saving = useRef(false);
+    useEffect(() => {
+        if (!saving.current && initial) setValue((v) => ({ ...v, ...initial }));
+    }, [initial?.shareServer, initial?.requests, initial?.status]);
+    const save = async (patch: Partial<FriendSettings>) => {
+        const before = value;
+        setValue({ ...value, ...patch });
+        saving.current = true;
         try {
-            const res = await window.electronAPI.setFriendSettings?.({ shareServer: next });
+            const res = await window.electronAPI.setFriendSettings?.(patch as any);
             if (!res?.success) {
-                setValue(!next);
+                setValue(before);
                 addNotification(errorText(t, res), 'error');
+                return;
             }
+            if (res.settings) setValue(res.settings);
+            await reload();
         } finally {
-            setSaving(false);
+            saving.current = false;
         }
     };
+    return [value, save] as const;
+}
+
+/** Gear: who may send requests, server sharing and the own status. */
+function FriendSettingsDialog({ open, onClose, value, save, maxRequests }: {
+    open: boolean;
+    onClose: () => void;
+    value: FriendSettings;
+    save: (patch: Partial<FriendSettings>) => void;
+    maxRequests?: number;
+}) {
+    const { t } = useTranslation();
+    const labels = useStatusLabels();
+    const modes: [NonNullable<FriendSettings['requests']>, string, string][] = [
+        ['everyone', t('friends.requests_everyone', 'Everyone'), t('friends.requests_everyone_hint', 'Every Lux player can send you a friend request.')],
+        ['friends_of_friends', t('friends.requests_fof', 'Friends of friends'), t('friends.requests_fof_hint', 'Only players who share a friend with you.')],
+        ['nobody', t('friends.requests_nobody', 'Nobody'), t('friends.requests_nobody_hint', 'Nobody can send you requests. You can still add others.')],
+    ];
     return (
-        <label className="flex cursor-pointer items-start gap-3 border-t border-border px-4 py-3">
-            <div className="min-w-0 flex-1">
-                <p className="text-xs font-medium text-foreground">{t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')}</p>
-                <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
-                    {value
-                        ? t('friends.share_server_on', 'Freunde sehen Server mit Domain (z. B. play.example.net). Server per IP bleiben privat.')
-                        : t('friends.share_server_off', 'Freunde sehen nur große Server wie Hypixel, sonst "Auf einem privaten Server".')}
-                </p>
-            </div>
-            <Switch checked={value} disabled={saving} onCheckedChange={change} aria-label={t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')} />
-        </label>
+        <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); }}>
+            <DialogContent className="z-[210] max-w-md">
+                <DialogTitle className="flex items-center gap-2"><Settings className="h-4 w-4" />{t('friends.settings', 'Friend settings')}</DialogTitle>
+                <DialogDescription>{t('friends.settings_text', 'These settings belong to your Lux account and also apply in the Lux mod.')}</DialogDescription>
+                <div className="space-y-4">
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t('friends.my_status', 'My status')}</p>
+                        <div className="grid grid-cols-2 gap-1.5">
+                            {(['online', 'away', 'dnd', 'invisible'] as OwnStatus[]).map((s) => (
+                                <button key={s} type="button" onClick={() => save({ status: s })} title={labels[s].hint}
+                                    className={`flex items-center gap-2 rounded-md border px-3 py-2 text-left text-sm transition-colors ${value.status === s ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50'}`}>
+                                    <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[s]}`} />{labels[s].label}
+                                </button>
+                            ))}
+                        </div>
+                        <p className="mt-1 text-[11px] text-muted-foreground">{labels[value.status || 'online'].hint}</p>
+                    </div>
+                    <div>
+                        <p className="mb-1.5 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t('friends.who_requests', 'Who can send me friend requests?')}</p>
+                        <div className="space-y-1.5">
+                            {modes.map(([id, label, hint]) => (
+                                <label key={id} className={`flex cursor-pointer items-start gap-3 rounded-md border px-3 py-2 transition-colors ${value.requests === id ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50'}`}>
+                                    <input type="radio" name="friend-requests" className="mt-1 accent-[hsl(var(--primary))]" checked={value.requests === id} onChange={() => save({ requests: id })} />
+                                    <span><span className="block text-sm">{label}</span><span className="block text-[11px] text-muted-foreground">{hint}</span></span>
+                                </label>
+                            ))}
+                        </div>
+                        {!!maxRequests && <p className="mt-1 text-[11px] text-muted-foreground">{t('friends.requests_limit', 'At most {{count}} open requests - when the limit is reached, nobody new can ask.', { count: maxRequests })}</p>}
+                    </div>
+                    <label className="flex cursor-pointer items-start gap-3">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-sm">{t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')}</p>
+                            <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
+                                {value.shareServer
+                                    ? t('friends.share_server_on', 'Freunde sehen Server mit Domain (z. B. play.example.net). Server per IP bleiben privat.')
+                                    : t('friends.share_server_off', 'Freunde sehen nur große Server wie Hypixel, sonst "Auf einem privaten Server".')}
+                            </p>
+                        </div>
+                        <Switch checked={value.shareServer !== false} onCheckedChange={(v) => save({ shareServer: v })} aria-label={t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')} />
+                    </label>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+/** Bottom left: your own character with status (click to change) and the gear. */
+function OwnBar({ me, value, save, onSettings }: {
+    me?: { uuid?: string; name?: string } | null;
+    value: FriendSettings;
+    save: (patch: Partial<FriendSettings>) => void;
+    onSettings: () => void;
+}) {
+    const { t } = useTranslation();
+    const labels = useStatusLabels();
+    const uuid = String(me?.uuid || '').replace(/-/g, '');
+    const status = (value.status || 'online') as OwnStatus;
+    const [failed, setFailed] = useState(false);
+    return (
+        <div className="flex items-center gap-2 border-t border-border bg-muted/30 px-3 py-2">
+            <DropdownMenu>
+                <DropdownMenuTrigger asChild>
+                    <button type="button" className="group flex min-w-0 flex-1 items-center gap-2.5 rounded-md p-1 text-left transition-colors hover:bg-accent"
+                        title={t('friends.change_status', 'Change status')}>
+                        <div className="relative h-11 w-9 shrink-0">
+                            {uuid && !failed ? (
+                                <img src={`https://mc-heads.net/body/${uuid}/44`} alt="" draggable={false}
+                                    className="h-11 w-auto origin-bottom transition-transform duration-200 [image-rendering:pixelated] group-hover:scale-110"
+                                    onError={() => setFailed(true)} />
+                            ) : (
+                                <FriendAvatar uuid={uuid || 'x'} name={me?.name || '?'} size={36} />
+                            )}
+                            <span className={`absolute bottom-0 right-0 h-3 w-3 rounded-full border-2 border-card ${STATUS_DOT[status]}`} />
+                        </div>
+                        <div className="min-w-0">
+                            <p className="truncate text-sm font-semibold">{me?.name || t('friends.you', 'You')}</p>
+                            <p className="truncate text-xs text-muted-foreground">{labels[status].label}</p>
+                        </div>
+                    </button>
+                </DropdownMenuTrigger>
+                <DropdownMenuContent align="start" side="top" className="z-[160] w-56">
+                    {(['online', 'away', 'dnd', 'invisible'] as OwnStatus[]).map((s) => (
+                        <DropdownMenuItem key={s} onClick={() => save({ status: s })} className="items-start gap-2">
+                            <span className={`mt-1 h-2.5 w-2.5 shrink-0 rounded-full ${STATUS_DOT[s]}`} />
+                            <span className="min-w-0 flex-1">
+                                <span className="block text-sm">{labels[s].label}</span>
+                                <span className="block text-[11px] text-muted-foreground">{labels[s].hint}</span>
+                            </span>
+                            {status === s && <Check className="mt-0.5 h-4 w-4" />}
+                        </DropdownMenuItem>
+                    ))}
+                </DropdownMenuContent>
+            </DropdownMenu>
+            <Button size="icon" variant="ghost" className="h-8 w-8 shrink-0 transition-transform hover:rotate-45" title={t('friends.settings', 'Friend settings')} onClick={onSettings}>
+                <Settings className="h-4 w-4" />
+            </Button>
+        </div>
     );
 }
 
@@ -213,14 +362,202 @@ function Lightbox({ img, onClose }: { img: ChatImage | null; onClose: () => void
 // ------------------------------------------------------------------ Chat
 
 type Pending = { file: File; preview: string };
+type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'scam' | 'other';
 
-function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance }: {
+const STATE_POLL_MS = 2500;
+const TYPING_EVERY_MS = 3000;
+
+/** Milliseconds since a performance.now() time (outside the component: no clock reads during render). */
+function msSince(t: number) {
+    return performance.now() - t;
+}
+
+function dayKey(at: number) {
+    const d = new Date(at);
+    return `${d.getFullYear()}-${d.getMonth()}-${d.getDate()}`;
+}
+
+/** "Today", "Yesterday" or the date - shown between the messages of two different days. */
+function DaySeparator({ at }: { at: number }) {
+    const { t } = useTranslation();
+    const d = new Date(at);
+    const today = new Date();
+    const yesterday = new Date(today);
+    yesterday.setDate(today.getDate() - 1);
+    const label = d.toDateString() === today.toDateString() ? t('friends.today', 'Today')
+        : d.toDateString() === yesterday.toDateString() ? t('friends.yesterday', 'Yesterday')
+            : d.toLocaleDateString([], { weekday: 'long', day: 'numeric', month: 'long', year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric' });
+    return (
+        <div className="flex items-center gap-3 py-2 text-[11px] font-medium text-muted-foreground" role="separator">
+            <span className="h-px flex-1 bg-border" />
+            <span>{label}</span>
+            <span className="h-px flex-1 bg-border" />
+        </div>
+    );
+}
+
+/** A voice message: play/pause, waveform with progress, length. */
+function VoiceBubble({ voice, mine }: { voice: VoiceInfo; mine: boolean }) {
+    const { addNotification } = useNotification();
+    const { t } = useTranslation();
+    const [state, setState] = useState<'idle' | 'loading' | 'playing'>('idle');
+    const [progress, setProgress] = useState(0);
+    const bytes = useRef<Uint8Array | null>(null);
+    const timer = useRef<number | null>(null);
+    const clock = useRef<{ started: number; duration: number } | null>(null);
+
+    const stopTimer = () => {
+        if (timer.current) cancelAnimationFrame(timer.current);
+        timer.current = null;
+    };
+    const playingRef = useRef(false);
+    useEffect(() => {
+        playingRef.current = state === 'playing';
+    }, [state]);
+    useEffect(() => () => {
+        stopTimer();
+        if (playingRef.current) stopVoice();
+    }, []);
+
+    const tick = () => {
+        const c = clock.current;
+        if (c) setProgress(Math.min(1, msSince(c.started) / c.duration));
+        timer.current = requestAnimationFrame(tick);
+    };
+
+    const toggle = async () => {
+        if (state === 'playing') {
+            stopVoice();
+            return;
+        }
+        if (state === 'loading') return;
+        try {
+            if (!bytes.current) {
+                setState('loading');
+                const res = await window.electronAPI.getFriendVoice?.(voice.id);
+                if (!res?.success || !res.data) {
+                    setState('idle');
+                    addNotification(t('friends.voice_failed', 'The voice message could not be loaded.'), 'error');
+                    return;
+                }
+                bytes.current = res.data instanceof Uint8Array ? res.data : new Uint8Array(res.data as any);
+            }
+            const from = progress > 0 && progress < 0.98 ? (progress * voice.ms) / 1000 : 0;
+            const c = await playVoice(voice.id, bytes.current, () => {
+                stopTimer();
+                clock.current = null;
+                setState('idle');
+                setProgress((p) => (p > 0.97 ? 0 : p));
+            }, from);
+            if (!c) {
+                setState('idle');
+                addNotification(t('friends.voice_failed', 'The voice message could not be loaded.'), 'error');
+                return;
+            }
+            clock.current = c;
+            setState('playing');
+            stopTimer();
+            tick();
+        } catch {
+            setState('idle');
+        }
+    };
+
+    const wave = voice.wave?.length ? voice.wave : new Array(40).fill(30);
+    return (
+        <div className="flex w-64 items-center gap-2 py-0.5">
+            <button type="button" onClick={toggle} aria-label={state === 'playing' ? t('friends.pause', 'Pause') : t('friends.play', 'Play')}
+                className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-transform hover:scale-105 ${mine ? 'bg-primary-foreground/20' : 'bg-primary/15 text-primary'}`}>
+                {state === 'loading' ? <Loader2 className="h-4 w-4 animate-spin" /> : state === 'playing' ? <Pause className="h-4 w-4" /> : <Play className="ml-0.5 h-4 w-4" />}
+            </button>
+            <div className="flex h-8 flex-1 items-center gap-[2px]">
+                {wave.map((v, i) => (
+                    <span key={i} className={`w-[3px] rounded-full transition-colors ${i / wave.length < progress
+                        ? (mine ? 'bg-primary-foreground' : 'bg-primary') : (mine ? 'bg-primary-foreground/40' : 'bg-muted-foreground/40')}`}
+                        style={{ height: `${Math.max(12, v)}%` }} />
+                ))}
+            </div>
+            <span className="w-9 shrink-0 text-right text-[11px] tabular-nums opacity-80">
+                {formatDuration(state === 'idle' && progress === 0 ? voice.ms : progress * voice.ms)}
+            </span>
+        </div>
+    );
+}
+
+/** "Report <name>": reason, optional text, block at the same time. */
+function ReportDialog({ friend, onClose, onDone }: { friend: Person | null; onClose: () => void; onDone: (blocked: boolean) => void }) {
+    const { t } = useTranslation();
+    const { addNotification } = useNotification();
+    const [reason, setReason] = useState<ReportReason>('spam');
+    const [details, setDetails] = useState('');
+    const [block, setBlock] = useState(false);
+    const [busy, setBusy] = useState(false);
+    useEffect(() => {
+        setReason('spam');
+        setDetails('');
+        setBlock(false);
+    }, [friend?.uuid]);
+    if (!friend) return null;
+    const reasons: [ReportReason, string][] = [
+        ['spam', t('friends.reason_spam', 'Spam or advertising')],
+        ['harassment', t('friends.reason_harassment', 'Harassment or insults')],
+        ['inappropriate', t('friends.reason_inappropriate', 'Inappropriate pictures or content')],
+        ['scam', t('friends.reason_scam', 'Scam or phishing')],
+        ['other', t('friends.reason_other', 'Something else')],
+    ];
+    const submit = async () => {
+        setBusy(true);
+        try {
+            const res = await window.electronAPI.reportFriend?.(friend.uuid, reason, details.trim(), block);
+            if (!res?.success) {
+                addNotification(errorText(t, res), 'error');
+                return;
+            }
+            addNotification(t('friends.report_sent', 'Thanks! The Lux team will look at your report.'), 'success');
+            onDone(block);
+        } finally {
+            setBusy(false);
+        }
+    };
+    return (
+        <Dialog open onOpenChange={(o) => { if (!o) onClose(); }}>
+            <DialogContent className="z-[210] max-w-md">
+                <DialogTitle>{t('friends.report_title', 'Report {{name}}', { name: friend.name })}</DialogTitle>
+                <DialogDescription>{t('friends.report_text', 'The Lux team gets your report together with your last messages with {{name}}.', { name: friend.name })}</DialogDescription>
+                <div className="space-y-1.5">
+                    {reasons.map(([id, label]) => (
+                        <label key={id} className={`flex cursor-pointer items-center gap-3 rounded-md border px-3 py-2 text-sm transition-colors ${reason === id ? 'border-primary bg-primary/10' : 'border-border hover:bg-muted/50'}`}>
+                            <input type="radio" name="report-reason" className="accent-[hsl(var(--primary))]" checked={reason === id} onChange={() => setReason(id)} />
+                            {label}
+                        </label>
+                    ))}
+                </div>
+                <textarea value={details} maxLength={1000} rows={3} onChange={(e) => setDetails(e.target.value)}
+                    placeholder={t('friends.report_details', 'What happened? (optional)')}
+                    className="w-full resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring" />
+                <label className="flex cursor-pointer items-center justify-between gap-3 text-sm">
+                    <span>{t('friends.report_block', 'Also block {{name}}', { name: friend.name })}</span>
+                    <Switch checked={block} onCheckedChange={setBlock} />
+                </label>
+                <div className="flex justify-end gap-2">
+                    <Button variant="ghost" onClick={onClose}>{t('common.cancel', 'Cancel')}</Button>
+                    <Button variant="destructive" disabled={busy} onClick={submit} className="gap-1.5">
+                        {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Flag className="h-4 w-4" />}{t('friends.report', 'Report')}
+                    </Button>
+                </div>
+            </DialogContent>
+        </Dialog>
+    );
+}
+
+function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance, onReport }: {
     friend: Friend;
     maxImages: number;
     onBack: () => void;
     onProfile: () => void;
     onJoin?: (address: string) => void;
     joinInstance?: string | null;
+    onReport: () => void;
 }) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
@@ -232,9 +569,20 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
     const [sending, setSending] = useState(false);
     const [dragOver, setDragOver] = useState(false);
     const [lightbox, setLightbox] = useState<ChatImage | null>(null);
+    const [typing, setTyping] = useState(false);
+    const [readUpTo, setReadUpTo] = useState(0);
+    const [editing, setEditing] = useState<ChatMessage | null>(null);
+    const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+    const [recording, setRecording] = useState<{ ms: number; level: number } | null>(null);
+    const recorder = useRef<Recorder | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
     const fileRef = useRef<HTMLInputElement>(null);
+    const inputRef = useRef<HTMLTextAreaElement>(null);
     const stickToBottom = useRef(true);
+    const cursor = useRef(0);
+    const lastTyping = useRef(0);
+    const messagesRef = useRef<ChatMessage[] | null>(null);
+    messagesRef.current = messages;
 
     const load = useCallback(async () => {
         const res = await window.electronAPI.getFriendMessages?.(friend.uuid);
@@ -244,32 +592,55 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         }
         setError(null);
         setMore(Boolean(res.more));
-        setMessages((prev) => {
-            const next = (res.messages || []) as ChatMessage[];
-            if (!prev) return next;
-            // aeltere, schon nachgeladene Nachrichten behalten
-            const firstId = next.length ? next[0].id : Infinity;
-            const older = prev.filter((m) => m.id < firstId);
-            return [...older, ...next];
-        });
+        setMessages((res.messages || []) as ChatMessage[]);
     }, [friend.uuid, t]);
+
+    /** Small update every few seconds: new, edited and deleted messages, typing, read ticks. */
+    const poll = useCallback(async () => {
+        const list = messagesRef.current;
+        if (!list) return;
+        const after = list.reduce((m, x) => Math.max(m, x.id), 0);
+        const res = await window.electronAPI.getFriendChatState?.(friend.uuid, { after, changes: cursor.current || undefined, seen: !document.hidden });
+        if (!res?.success) return;
+        cursor.current = res.now || cursor.current;
+        setTyping(Boolean(res.typing));
+        setReadUpTo(res.readUpTo || 0);
+        const added = (res.messages || []) as ChatMessage[];
+        const edited = new Map(((res.edited || []) as ChatMessage[]).map((m) => [m.id, m]));
+        const deleted = new Set(res.deleted || []);
+        if (!added.length && !edited.size && !deleted.size) return;
+        setMessages((prev) => {
+            if (!prev) return prev;
+            const have = new Set(prev.map((m) => m.id));
+            return [...prev, ...added.filter((m) => !have.has(m.id))]
+                .filter((m) => !deleted.has(m.id))
+                .map((m) => edited.get(m.id) || m);
+        });
+    }, [friend.uuid]);
 
     useEffect(() => {
         setMessages(null);
+        setTyping(false);
+        setEditing(null);
+        cursor.current = 0;
         stickToBottom.current = true;
-        load();
-        const id = setInterval(() => { if (!document.hidden) load(); }, CHAT_POLL_MS);
+        load().then(() => poll());
+        const id = setInterval(() => { if (!document.hidden) poll(); }, STATE_POLL_MS);
         return () => clearInterval(id);
-    }, [load]);
+    }, [load, poll]);
 
     useEffect(() => {
         const el = listRef.current;
         if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-    }, [messages]);
+    }, [messages, typing]);
 
     const pendingRef = useRef<Pending[]>([]);
     pendingRef.current = pending;
-    useEffect(() => () => pendingRef.current.forEach((p) => URL.revokeObjectURL(p.preview)), []);
+    useEffect(() => () => {
+        pendingRef.current.forEach((p) => URL.revokeObjectURL(p.preview));
+        recorder.current?.cancel();
+        stopVoice();
+    }, []);
 
     const loadOlder = async () => {
         if (!messages?.length) return;
@@ -282,6 +653,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
     };
 
     const addFiles = (files: FileList | File[]) => {
+        if (editing) return;
         const list = Array.from(files);
         const next = [...pending];
         for (const f of list) {
@@ -309,9 +681,50 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         });
     };
 
+    const onType = (value: string) => {
+        setText(value);
+        const now = Date.now();
+        if (value.trim() && !editing && now - lastTyping.current > TYPING_EVERY_MS) {
+            lastTyping.current = now;
+            window.electronAPI.friendTyping?.(friend.uuid);
+        }
+    };
+
+    const startEdit = (m: ChatMessage) => {
+        setEditing(m);
+        setText((m.images?.length ? m.caption : m.text) || '');
+        setTimeout(() => inputRef.current?.focus(), 0);
+    };
+
+    const cancelEdit = () => {
+        setEditing(null);
+        setText('');
+    };
+
     const send = async () => {
         const body = text.trim();
-        if ((!body && !pending.length) || sending) return;
+        if (sending) return;
+        if (editing) {
+            if (!body && !editing.images?.length) {
+                setDeleting(editing);
+                return;
+            }
+            setSending(true);
+            try {
+                const res = await window.electronAPI.editFriendMessage?.(editing.id, body);
+                if (!res?.success) {
+                    addNotification(errorText(t, res), 'error');
+                    return;
+                }
+                const updated = res.message as ChatMessage | null;
+                if (updated) setMessages((prev) => (prev || []).map((m) => (m.id === updated.id ? updated : m)));
+                cancelEdit();
+            } finally {
+                setSending(false);
+            }
+            return;
+        }
+        if (!body && !pending.length) return;
         setSending(true);
         try {
             const images = await Promise.all(pending.map(async (p) => new Uint8Array(await p.file.arrayBuffer())));
@@ -323,6 +736,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
             pending.forEach((p) => URL.revokeObjectURL(p.preview));
             setPending([]);
             setText('');
+            lastTyping.current = 0;
             stickToBottom.current = true;
             if (res.message) setMessages((prev) => [...(prev || []), res.message as ChatMessage]);
         } finally {
@@ -330,13 +744,72 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         }
     };
 
-    const formatTime = (at: number) => {
-        const d = new Date(at);
-        const today = new Date();
-        return d.toDateString() === today.toDateString()
-            ? d.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-            : d.toLocaleString([], { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+    const remove = async (m: ChatMessage) => {
+        setDeleting(null);
+        const res = await window.electronAPI.deleteFriendMessage?.(m.id);
+        if (!res?.success) {
+            addNotification(errorText(t, res), 'error');
+            return;
+        }
+        if (editing?.id === m.id) cancelEdit();
+        setMessages((prev) => (prev || []).filter((x) => x.id !== m.id));
     };
+
+    // ---------------------------------------------------------------- voice
+
+    const stopRecording = useRef<() => void>(() => {});
+    useEffect(() => {
+        if (!recording) return;
+        const id = setInterval(() => {
+            const r = recorder.current;
+            if (r) setRecording({ ms: r.elapsed(), level: r.level() });
+        }, 100);
+        return () => clearInterval(id);
+    }, [recording !== null]);
+
+    const record = async () => {
+        if (recorder.current) return;
+        try {
+            recorder.current = await startRecording(() => stopRecording.current());
+            setRecording({ ms: 0, level: 0 });
+        } catch {
+            addNotification(t('friends.mic_denied', 'No microphone found or access was denied.'), 'error');
+        }
+    };
+
+    const finishRecording = async (sendIt: boolean) => {
+        const r = recorder.current;
+        recorder.current = null;
+        setRecording(null);
+        if (!r) return;
+        if (!sendIt) {
+            r.cancel();
+            return;
+        }
+        const data = r.stop();
+        if (!data) {
+            addNotification(t('friends.voice_short', 'Too short - hold on a little longer.'), 'error');
+            return;
+        }
+        setSending(true);
+        try {
+            const res = await window.electronAPI.sendFriendVoice?.(friend.uuid, data);
+            if (!res?.success) {
+                addNotification(errorText(t, res), 'error');
+                return;
+            }
+            stickToBottom.current = true;
+            if (res.message) setMessages((prev) => [...(prev || []), res.message as ChatMessage]);
+        } finally {
+            setSending(false);
+        }
+    };
+    stopRecording.current = () => finishRecording(true);
+
+    const formatTime = (at: number) => new Date(at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+    const canEdit = (m: ChatMessage) => m.mine && m.kind === 'text' && !m.voice;
+    const canDelete = (m: ChatMessage) => m.mine && m.kind === 'text';
 
     return (
         <div
@@ -347,10 +820,12 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         >
             <div className="flex items-center gap-3 border-b border-border py-3 pl-4 pr-12">
                 <button type="button" onClick={onBack} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"><ArrowLeft className="h-4 w-4" /></button>
-                <FriendAvatar uuid={friend.uuid} name={friend.name} online={friend.online} />
+                <FriendAvatar uuid={friend.uuid} name={friend.name} status={friendStatus(friend)} />
                 <div className="min-w-0 flex-1">
                     <p className="truncate text-sm font-semibold">{friend.name}</p>
-                    <FriendStatus friend={friend} />
+                    {typing ? (
+                        <p className="text-xs text-primary">{t('friends.typing', 'is typing…')}</p>
+                    ) : <FriendStatus friend={friend} />}
                 </div>
                 {friend.activity?.kind === 'server' && friend.activity.address && onJoin && (
                     <Button size="sm" variant={joinInstance ? 'default' : 'outline'} disabled={!joinInstance} className="h-8 gap-1.5"
@@ -360,9 +835,12 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                     </Button>
                 )}
                 <Button size="sm" variant="ghost" className="h-8 gap-1.5" onClick={onProfile}><User className="h-3.5 w-3.5" />{t('friends.profile', 'Profil')}</Button>
+                <Button size="icon" variant="ghost" className="h-8 w-8 text-muted-foreground hover:text-destructive" title={t('friends.report', 'Report')} onClick={onReport}>
+                    <Flag className="h-3.5 w-3.5" />
+                </Button>
             </div>
 
-            <div ref={listRef} className="min-h-0 flex-1 space-y-2 overflow-y-auto px-4 py-3"
+            <div ref={listRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-3"
                 onScroll={(e) => {
                     const el = e.currentTarget;
                     stickToBottom.current = el.scrollHeight - el.scrollTop - el.clientHeight < 40;
@@ -375,31 +853,67 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                 {messages === null && !error && <div className="flex justify-center py-8"><Loader2 className="h-5 w-5 animate-spin text-muted-foreground" /></div>}
                 {error && <p className="py-8 text-center text-sm text-muted-foreground">{error}</p>}
                 {messages?.length === 0 && <p className="py-8 text-center text-sm text-muted-foreground">{t('friends.chat_empty', 'Noch keine Nachrichten. Schreib {{name}} etwas!', { name: friend.name })}</p>}
-                {messages?.map((m) => (
-                    <div key={m.id} className={`flex ${m.mine ? 'justify-end' : 'justify-start'}`}>
-                        <div className={`max-w-[75%] rounded-lg px-3 py-2 text-sm ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'}`}>
-                            {m.kind === 'invite' ? (
-                                <div className="flex items-center gap-2">
-                                    <Server className="h-4 w-4 shrink-0" />
-                                    <span>{t('friends.invite', 'Einladung auf {{server}}', { server: m.server || m.address || '?' })}</span>
-                                    {!m.active && <span className="text-xs opacity-70">({t('friends.invite_expired', 'abgelaufen')})</span>}
-                                </div>
-                            ) : (
-                                <>
-                                    {m.images && m.images.length > 0 && (
-                                        <div className={`mb-1 grid gap-1 ${m.images.length === 1 ? 'w-64 grid-cols-1' : 'w-72 grid-cols-2'}`}>
-                                            {m.images.map((img) => <ServerImage key={img.id} img={img} onOpen={setLightbox} square={m.images!.length > 1} />)}
+                {messages?.map((m, i) => {
+                    const newDay = i === 0 || dayKey(messages[i - 1].at) !== dayKey(m.at);
+                    const read = m.mine && m.id <= readUpTo;
+                    return (
+                        <React.Fragment key={m.id}>
+                            {newDay && <DaySeparator at={m.at} />}
+                            <div className={`group mb-2 flex items-center gap-1 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ${m.mine ? 'justify-end' : 'justify-start'}`}>
+                                {m.mine && (canEdit(m) || canDelete(m)) && (
+                                    <DropdownMenu>
+                                        <DropdownMenuTrigger asChild>
+                                            <button type="button" className="rounded p-1 text-muted-foreground opacity-0 transition-opacity hover:bg-accent hover:text-foreground group-hover:opacity-100 data-[state=open]:opacity-100">
+                                                <MoreHorizontal className="h-4 w-4" />
+                                            </button>
+                                        </DropdownMenuTrigger>
+                                        <DropdownMenuContent align="end" className="z-[160]">
+                                            {canEdit(m) && <DropdownMenuItem onClick={() => startEdit(m)}><Pencil className="mr-2 h-4 w-4" />{t('friends.edit', 'Edit')}</DropdownMenuItem>}
+                                            <DropdownMenuItem className="text-destructive" onClick={() => setDeleting(m)}><Trash2 className="mr-2 h-4 w-4" />{t('friends.delete', 'Delete')}</DropdownMenuItem>
+                                        </DropdownMenuContent>
+                                    </DropdownMenu>
+                                )}
+                                <div className={`max-w-[75%] rounded-lg px-3 py-2 text-sm transition-shadow ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'} ${editing?.id === m.id ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : ''}`}>
+                                    {m.kind === 'invite' ? (
+                                        <div className="flex items-center gap-2">
+                                            <Server className="h-4 w-4 shrink-0" />
+                                            <span>{t('friends.invite', 'Einladung auf {{server}}', { server: m.server || m.address || '?' })}</span>
+                                            {!m.active && <span className="text-xs opacity-70">({t('friends.invite_expired', 'abgelaufen')})</span>}
                                         </div>
+                                    ) : m.voice ? (
+                                        <VoiceBubble voice={m.voice} mine={m.mine} />
+                                    ) : (
+                                        <>
+                                            {m.images && m.images.length > 0 && (
+                                                <div className={`mb-1 grid gap-1 ${m.images.length === 1 ? 'w-64 grid-cols-1' : 'w-72 grid-cols-2'}`}>
+                                                    {m.images.map((img) => <ServerImage key={img.id} img={img} onOpen={setLightbox} square={m.images!.length > 1} />)}
+                                                </div>
+                                            )}
+                                            {(m.images?.length ? m.caption : m.text) ? (
+                                                <p className="whitespace-pre-wrap break-words">{m.images?.length ? m.caption : m.text}</p>
+                                            ) : null}
+                                        </>
                                     )}
-                                    {(m.images?.length ? m.caption : m.text) ? (
-                                        <p className="whitespace-pre-wrap break-words">{m.images?.length ? m.caption : m.text}</p>
-                                    ) : null}
-                                </>
-                            )}
-                            <p className={`mt-0.5 text-[10px] ${m.mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>{formatTime(m.at)}</p>
-                        </div>
+                                    <p className={`mt-0.5 flex items-center justify-end gap-1 text-[10px] ${m.mine ? 'text-primary-foreground/70' : 'text-muted-foreground'}`}>
+                                        {m.edited ? <span className="italic" title={new Date(m.edited).toLocaleString()}>{t('friends.edited', 'edited')}</span> : null}
+                                        <span>{formatTime(m.at)}</span>
+                                        {m.mine && (read
+                                            ? <CheckCheck className="h-3.5 w-3.5 text-sky-300" aria-label={t('friends.read', 'Read')} />
+                                            : <Check className="h-3.5 w-3.5" aria-label={t('friends.sent', 'Sent')} />)}
+                                    </p>
+                                </div>
+                            </div>
+                        </React.Fragment>
+                    );
+                })}
+                {typing && (
+                    <div className="mb-2 flex items-center gap-2 text-xs text-muted-foreground animate-in fade-in-0">
+                        <span className="flex gap-0.5 rounded-lg bg-muted px-3 py-2.5">
+                            {[0, 1, 2].map((d) => <span key={d} className="h-1.5 w-1.5 animate-bounce rounded-full bg-muted-foreground" style={{ animationDelay: `${d * 150}ms` }} />)}
+                        </span>
+                        {t('friends.typing_name', '{{name}} is typing…', { name: friend.name })}
                     </div>
-                ))}
+                )}
             </div>
 
             {pending.length > 0 && (
@@ -412,32 +926,83 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                     ))}
                 </div>
             )}
-            <div className="flex items-end gap-2 px-4 py-3">
-                <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden"
-                    onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
-                <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" disabled={pending.length >= maxImages}
-                    title={t('friends.add_images', { count: maxImages, defaultValue: `Bilder anhängen (max. ${maxImages})` })}
-                    onClick={() => fileRef.current?.click()}>
-                    <ImagePlus className="h-4 w-4" />
-                </Button>
-                <textarea
-                    value={text}
-                    maxLength={500}
-                    rows={1}
-                    placeholder={t('friends.write', 'Nachricht an {{name}}', { name: friend.name })}
-                    className="max-h-32 min-h-9 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none focus:ring-1 focus:ring-ring"
-                    onChange={(e) => setText(e.target.value)}
-                    onPaste={(e) => {
-                        const files = Array.from(e.clipboardData?.files || []).filter((f) => f.type.startsWith('image/'));
-                        if (files.length) { e.preventDefault(); addFiles(files); }
-                    }}
-                    onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); } }}
-                />
-                <Button size="icon" className="h-9 w-9 shrink-0" disabled={sending || (!text.trim() && !pending.length)} onClick={send}>
-                    {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-                </Button>
-            </div>
+            {editing && (
+                <div className="flex items-center gap-2 border-t border-border px-4 pt-2 text-xs text-muted-foreground">
+                    <Pencil className="h-3 w-3" />
+                    <span className="flex-1">{t('friends.editing', 'Edit message - Enter saves, Esc cancels')}</span>
+                    <button type="button" className="rounded p-0.5 hover:bg-accent hover:text-foreground" onClick={cancelEdit}><X className="h-3.5 w-3.5" /></button>
+                </div>
+            )}
+            {recording ? (
+                <div className="flex items-center gap-3 px-4 py-3">
+                    <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0 text-destructive" title={t('friends.voice_cancel', 'Discard')} onClick={() => finishRecording(false)}>
+                        <Trash2 className="h-4 w-4" />
+                    </Button>
+                    <div className="flex h-9 flex-1 items-center gap-3 rounded-md border border-input bg-background px-3">
+                        <span className="h-2.5 w-2.5 animate-pulse rounded-full bg-red-500" />
+                        <span className="text-sm tabular-nums">{formatDuration(recording.ms)}</span>
+                        <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                            <div className="h-full rounded-full bg-primary transition-[width] duration-100" style={{ width: `${Math.min(100, Math.sqrt(recording.level) * 100)}%` }} />
+                        </div>
+                        <span className="text-xs text-muted-foreground">{t('friends.voice_max', 'max. 5:00')}</span>
+                    </div>
+                    <Button size="icon" className="h-9 w-9 shrink-0" title={t('friends.voice_send', 'Send voice message')} onClick={() => finishRecording(true)}>
+                        <Send className="h-4 w-4" />
+                    </Button>
+                </div>
+            ) : (
+                <div className="flex items-end gap-2 px-4 py-3">
+                    <input ref={fileRef} type="file" accept="image/png,image/jpeg,image/webp" multiple className="hidden"
+                        onChange={(e) => { if (e.target.files) addFiles(e.target.files); e.target.value = ''; }} />
+                    <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" disabled={pending.length >= maxImages || !!editing}
+                        title={t('friends.add_images', { count: maxImages, defaultValue: `Bilder anhängen (max. ${maxImages})` })}
+                        onClick={() => fileRef.current?.click()}>
+                        <ImagePlus className="h-4 w-4" />
+                    </Button>
+                    <textarea
+                        ref={inputRef}
+                        value={text}
+                        maxLength={500}
+                        rows={1}
+                        placeholder={t('friends.write', 'Nachricht an {{name}}', { name: friend.name })}
+                        className="max-h-32 min-h-9 flex-1 resize-none rounded-md border border-input bg-background px-3 py-2 text-sm outline-none transition-shadow focus:ring-1 focus:ring-ring"
+                        onChange={(e) => onType(e.target.value)}
+                        onPaste={(e) => {
+                            const files = Array.from(e.clipboardData?.files || []).filter((f) => f.type.startsWith('image/'));
+                            if (files.length) { e.preventDefault(); addFiles(files); }
+                        }}
+                        onKeyDown={(e) => {
+                            if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
+                            else if (e.key === 'Escape' && editing) { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
+                            else if (e.key === 'ArrowUp' && !text && !editing) {
+                                const last = [...(messages || [])].reverse().find(canEdit);
+                                if (last) { e.preventDefault(); startEdit(last); }
+                            }
+                        }}
+                    />
+                    {!text.trim() && !pending.length && !editing ? (
+                        <Button size="icon" variant="ghost" className="h-9 w-9 shrink-0" disabled={sending} title={t('friends.voice_record', 'Record voice message (max. 5 minutes)')} onClick={record}>
+                            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : <Mic className="h-4 w-4" />}
+                        </Button>
+                    ) : (
+                        <Button size="icon" className="h-9 w-9 shrink-0" disabled={sending} onClick={send} title={editing ? t('friends.save', 'Save') : undefined}>
+                            {sending ? <Loader2 className="h-4 w-4 animate-spin" /> : editing ? <Check className="h-4 w-4" /> : <Send className="h-4 w-4" />}
+                        </Button>
+                    )}
+                </div>
+            )}
             <Lightbox img={lightbox} onClose={() => setLightbox(null)} />
+            {deleting && (
+                <ConfirmationModal
+                    title={t('friends.delete_title', 'Delete message?')}
+                    message={t('friends.delete_text', 'The message is removed for both of you. This cannot be undone.')}
+                    confirmText={t('friends.delete', 'Delete')}
+                    cancelText={t('common.cancel', 'Abbrechen')}
+                    isDangerous
+                    onCancel={() => setDeleting(null)}
+                    onConfirm={() => remove(deleting)}
+                />
+            )}
         </div>
     );
 }
@@ -526,7 +1091,7 @@ function FriendProfile({ friend, onChat, onBack, onAction }: {
 type View = { kind: 'none' } | { kind: 'chat'; uuid: string } | { kind: 'profile'; uuid: string };
 type Tab = 'friends' | 'requests' | 'blocked';
 
-export default function FriendsHub({ open, onOpenChange, data, reload, initial, instances, pickInstance, onJoin }: {
+export default function FriendsHub({ open, onOpenChange, data, reload, initial, instances, pickInstance, onJoin, me }: {
     open: boolean;
     onOpenChange: (open: boolean) => void;
     data: FriendsData;
@@ -535,10 +1100,14 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
     instances: any[];
     pickInstance: (instances: any[], version?: string | null) => any;
     onJoin: (instanceName: string, address: string) => void;
+    me?: { uuid?: string; name?: string } | null;
 }) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
     const [tab, setTab] = useState<Tab>('friends');
+    const [settings, saveSettings] = useSaveSettings(data.settings, reload);
+    const [settingsOpen, setSettingsOpen] = useState(false);
+    const [reporting, setReporting] = useState<Person | null>(null);
     const [view, setView] = useState<View>({ kind: 'none' });
     const [query, setQuery] = useState('');
     const [addName, setAddName] = useState('');
@@ -607,6 +1176,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                 <DropdownMenuSeparator />
                 <DropdownMenuItem onClick={() => setConfirm({ action: 'remove', friend: f })}><UserMinus className="mr-2 h-4 w-4" />{t('friends.remove', 'Entfernen')}</DropdownMenuItem>
                 <DropdownMenuItem className="text-destructive" onClick={() => setConfirm({ action: 'block', friend: f })}><Ban className="mr-2 h-4 w-4" />{t('friends.block', 'Blockieren')}</DropdownMenuItem>
+                <DropdownMenuItem className="text-destructive" onClick={() => setReporting(f)}><Flag className="mr-2 h-4 w-4" />{t('friends.report', 'Report')}</DropdownMenuItem>
             </DropdownMenuContent>
         </DropdownMenu>
     );
@@ -673,8 +1243,8 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                                         <div key={f.uuid} role="button" tabIndex={0}
                                             onClick={() => setView({ kind: 'chat', uuid: f.uuid })}
                                             onKeyDown={(e) => { if (e.key === 'Enter') setView({ kind: 'chat', uuid: f.uuid }); }}
-                                            className={`group flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 hover:bg-muted/60 ${selected?.uuid === f.uuid ? 'bg-muted' : ''}`}>
-                                            <FriendAvatar uuid={f.uuid} name={f.name} online={f.online} size={32} />
+                                            className={`group flex cursor-pointer items-center gap-3 rounded-md px-2 py-2 transition-colors hover:bg-muted/60 ${selected?.uuid === f.uuid ? 'bg-muted' : ''}`}>
+                                            <FriendAvatar uuid={f.uuid} name={f.name} status={friendStatus(f)} size={32} />
                                             <div className="min-w-0 flex-1">
                                                 <p className="flex items-center gap-1 truncate text-sm font-medium">{f.name}{f.muted && <BellOff className="h-3 w-3 text-muted-foreground" />}</p>
                                                 <FriendStatus friend={f} />
@@ -709,6 +1279,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                                         <span className="min-w-0 flex-1 truncate text-sm">{p.name}</span>
                                         <Button size="icon" variant="ghost" className="h-7 w-7 text-emerald-500" disabled={busy} title={t('friends.accept', 'Annehmen')} onClick={() => doAction('accept', p)}><Check className="h-4 w-4" /></Button>
                                         <Button size="icon" variant="ghost" className="h-7 w-7" disabled={busy} title={t('friends.decline', 'Ablehnen')} onClick={() => doAction('decline', p)}><X className="h-4 w-4" /></Button>
+                                        <Button size="icon" variant="ghost" className="h-7 w-7 text-muted-foreground hover:text-destructive" disabled={busy} title={t('friends.report', 'Report')} onClick={() => setReporting(p)}><Flag className="h-3.5 w-3.5" /></Button>
                                     </div>
                                 ))}
                                 <p className="mb-1 mt-4 text-[11px] font-medium uppercase tracking-wider text-muted-foreground">{t('friends.outgoing', 'Gesendet')}</p>
@@ -735,7 +1306,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                                 ))}
                             </div>
                         )}
-                        <ShareServerToggle initial={data.settings?.shareServer} />
+                        <OwnBar me={me} value={settings} save={saveSettings} onSettings={() => setSettingsOpen(true)} />
                     </div>
 
                     {/* Chat / Profil */}
@@ -756,6 +1327,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                                 onProfile={() => setView({ kind: 'profile', uuid: selected.uuid })}
                                 joinInstance={joinInst?.name || null}
                                 onJoin={(address) => joinInst && onJoin(joinInst.name, address)}
+                                onReport={() => setReporting(selected)}
                             />
                         )}
                         {selected && view.kind === 'profile' && (
@@ -772,6 +1344,13 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
                         )}
                     </div>
                 </div>
+                <FriendSettingsDialog open={settingsOpen} onClose={() => setSettingsOpen(false)} value={settings} save={saveSettings} maxRequests={data.maxRequests} />
+                <ReportDialog friend={reporting} onClose={() => setReporting(null)} onDone={(blocked) => {
+                    const p = reporting;
+                    setReporting(null);
+                    if (blocked && p && view.kind !== 'none' && view.uuid === p.uuid) setView({ kind: 'none' });
+                    reload();
+                }} />
                 {confirm && (
                     <ConfirmationModal
                         title={confirm.action === 'remove' ? t('friends.remove_title', '{{name}} entfernen?', { name: confirm.friend.name }) : t('friends.block_title', '{{name}} blockieren?', { name: confirm.friend.name })}

@@ -3,7 +3,7 @@
   "name": "lux",
   "description": "Lux Launcher",
   "author": "Lux Team <lux@pluginhub.de>",
-  "version": "2.3.35",
+  "version": "2.3.36",
   "main": "backend/electron-main.js",
   "scripts": {
     "dev": "concurrently -k \"vite\" \"wait-on http://localhost:3000 && cross-env NODE_ENV=development electron .\"",
@@ -83,6 +83,7 @@
       "extendInfo": {
         "CFBundleName": "Lux",
         "CFBundleDisplayName": "Lux Launcher",
+        "NSMicrophoneUsageDescription": "Lux Launcher uses the microphone only while you record a voice message for a friend.",
         "CFBundleExecutable": "Lux",
         "CFBundleURLTypes": [
           {

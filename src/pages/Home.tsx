@@ -1215,6 +1215,7 @@ function Home({
           <FriendsBar
             instances={instances}
             isGuest={isGuest}
+            me={userProfile}
             onJoin={(name, address) => handleJoinServer(name, address)}
           />
         )}

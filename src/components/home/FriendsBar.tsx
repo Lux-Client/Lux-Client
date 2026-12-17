@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { Users, LogIn, RefreshCw, ChevronRight, UserPlus } from 'lucide-react';
 import { Button } from '../ui/button';
-import FriendsHub, { FriendAvatar, FriendsData, FriendStatus } from './FriendsHub';
+import FriendsHub, { FriendAvatar, FriendsData, FriendStatus, friendStatus } from './FriendsHub';
 
 // Freundesleiste: dieselben Freunde wie in der Lux-Mod. Zeigt, wer gerade was spielt,
 // und startet auf Wunsch die passende eigene Instanz direkt auf dem Server des Freundes.
@@ -24,9 +24,10 @@ export function pickInstanceFor(instances: any[], version?: string | null) {
 
 const EMPTY: FriendsData = { friends: [], incomingList: [], outgoing: [], blocked: [], limit: 0, maxImages: 4 };
 
-export default function FriendsBar({ instances, isGuest, onJoin }: {
+export default function FriendsBar({ instances, isGuest, onJoin, me }: {
     instances: any[];
     isGuest?: boolean;
+    me?: { uuid?: string; name?: string } | null;
     onJoin: (instanceName: string, address: string) => void;
 }) {
     const { t } = useTranslation();
@@ -49,6 +50,8 @@ export default function FriendsBar({ instances, isGuest, onJoin }: {
                 blocked: res.blocked || [],
                 limit: Number(res.limit || 0),
                 maxImages: Number(res.maxImages || 4),
+                maxRequests: Number(res.maxRequests || 0),
+                settings: res.settings,
             },
         });
     }, []);
@@ -122,8 +125,8 @@ export default function FriendsBar({ instances, isGuest, onJoin }: {
                             <div key={f.uuid} role="button" tabIndex={0}
                                 onClick={() => openHub({ chat: f.uuid })}
                                 onKeyDown={(e) => { if (e.key === 'Enter') openHub({ chat: f.uuid }); }}
-                                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 hover:border-primary/40">
-                                <FriendAvatar uuid={f.uuid} name={f.name} online />
+                                className="flex cursor-pointer items-center gap-3 rounded-lg border border-border bg-card px-3 py-2.5 transition-all duration-150 hover:-translate-y-0.5 hover:border-primary/40 hover:shadow-md">
+                                <FriendAvatar uuid={f.uuid} name={f.name} status={friendStatus(f)} />
                                 <div className="min-w-0 flex-1">
                                     <p className="truncate text-sm font-medium text-foreground">{f.name}</p>
                                     <FriendStatus friend={f} />
@@ -161,6 +164,7 @@ export default function FriendsBar({ instances, isGuest, onJoin }: {
                 initial={hub.initial}
                 instances={instances}
                 pickInstance={pickInstanceFor}
+                me={me}
                 onJoin={(name, address) => { setHub((h) => ({ ...h, open: false })); onJoin(name, address); }}
             />
         </section>
