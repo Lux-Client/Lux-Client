@@ -71,13 +71,14 @@ jobs:
             os: windows-latest
             artifact: release-win
             package_cmd: npx electron-builder --win --publish never
-          - id: mac
-            os: macos-latest
-            artifact: release-mac
-            package_cmd: npx electron-builder --mac --publish never
-            # GitHub hat oft keine freien macOS-Runner ("not acquired by Runner"),
-            # dann soll das Release trotzdem fuer Windows/Linux erscheinen.
-            optional: true
+          # macOS vorerst abgeschaltet (2026-12-18): GitHub hat fast nie einen freien
+          # macOS-Runner, der wartende Job hat jedes Release blockiert. Zum Wieder-
+          # einschalten diesen Eintrag zurueckholen:
+          #   - id: mac
+          #     os: macos-latest
+          #     artifact: release-mac
+          #     package_cmd: npx electron-builder --mac --publish never
+          #     optional: true
           - id: appimage
             os: ubuntu-latest
             artifact: release-appimage
@@ -194,7 +195,7 @@ jobs:
           merge-multiple: true
           path: release-artifacts
 
-      # Windows und Linux sind Pflicht, macOS ist optional (siehe build-Matrix).
+      # Windows und Linux sind Pflicht, macOS ist derzeit abgeschaltet (siehe build-Matrix).
       - name: Check build artifacts
         shell: bash
         run: |
@@ -208,7 +209,7 @@ jobs:
             done
             mac=(release-artifacts/*.dmg release-artifacts/*.zip)
             if [ ${#mac[@]} -eq 0 ]; then
-              echo "::warning::Kein macOS-Build (kein Runner frei), Release ohne .dmg/.zip."
+              echo "Kein macOS-Build (abgeschaltet), Release ohne .dmg/.zip."
             fi
 
       - name: Delete old installer assets from existing release

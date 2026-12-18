@@ -1,18 +1,7 @@
 name: Build macOS
 
+# Automatische Builds vorerst abgeschaltet (kein freier macOS-Runner), nur noch manuell startbar.
 on:
-  push:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "CHANGELOG.md"
-      - ".github/workflows/**"
-  pull_request:
-    branches: [main]
-    paths-ignore:
-      - "README.md"
-      - "CHANGELOG.md"
-      - ".github/workflows/**"
   workflow_dispatch:
 
 concurrency:
