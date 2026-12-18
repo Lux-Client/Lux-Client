@@ -500,6 +500,8 @@ type Pending = { file: File; preview: string };
 type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'scam' | 'other';
 
 const STATE_POLL_MS = 2500;
+/** Every so often the newest page is loaded again in full (safety net for missed deletes/edits). */
+const RESYNC_MS = 20000;
 const TYPING_EVERY_MS = 3000;
 
 /** Milliseconds since a performance.now() time (outside the component: no clock reads during render). */
@@ -584,6 +586,7 @@ function VoiceBubble({ voice, mine }: { voice: VoiceInfo; mine: boolean }) {
                 setState('idle');
                 setProgress((p) => (p > 0.97 ? 0 : p));
             }, from);
+            if (c === false) return; // paused again before it started
             if (!c) {
                 setState('idle');
                 addNotification(t('friends.voice_failed', 'The voice message could not be loaded.'), 'error');
@@ -753,6 +756,27 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         });
     }, [friend.uuid]);
 
+    /** Full check of the newest page: catches anything the small updates missed (e.g. a message deleted
+        in the mod while the launcher was hidden behind the game). Older pages stay as they are. */
+    const resync = useCallback(async () => {
+        if (!messagesRef.current) return;
+        const res = await window.electronAPI.getFriendMessages?.(friend.uuid);
+        if (!res?.success) return;
+        const page = (res.messages || []) as ChatMessage[];
+        setMessages((prev) => {
+            if (!prev) return prev;
+            if (!page.length) return [];
+            const oldest = page.reduce((m, x) => Math.min(m, x.id), Infinity);
+            // keep older pages, plus anything newer than the page (arrived meanwhile)
+            const newest = page.reduce((m, x) => Math.max(m, x.id), 0);
+            const older = prev.filter((m) => m.id < oldest);
+            const newer = prev.filter((m) => m.id > newest);
+            const next = [...older, ...page, ...newer];
+            const same = next.length === prev.length && next.every((m, i) => m.id === prev[i].id && (m.edited || 0) === (prev[i].edited || 0));
+            return same ? prev : next;
+        });
+    }, [friend.uuid]);
+
     useEffect(() => {
         setMessages(null);
         setTyping(false);
@@ -761,8 +785,17 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         stickToBottom.current = true;
         load().then(() => poll());
         const id = setInterval(() => { if (!document.hidden) poll(); }, STATE_POLL_MS);
-        return () => clearInterval(id);
-    }, [load, poll]);
+        const full = setInterval(() => { if (!document.hidden) resync(); }, RESYNC_MS);
+        const onVisible = () => { if (!document.hidden) resync(); };
+        document.addEventListener('visibilitychange', onVisible);
+        window.addEventListener('focus', onVisible);
+        return () => {
+            clearInterval(id);
+            clearInterval(full);
+            document.removeEventListener('visibilitychange', onVisible);
+            window.removeEventListener('focus', onVisible);
+        };
+    }, [load, poll, resync]);
 
     useEffect(() => {
         const el = listRef.current;

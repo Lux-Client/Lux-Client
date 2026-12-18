@@ -220,43 +220,61 @@ export async function startRecording(onLimit: () => void): Promise<Recorder> {
     };
 }
 
-let playing: { ctx: AudioContext; src: AudioBufferSourceNode; id: string } | null = null;
+let playing: { ctx: AudioContext; src: AudioBufferSourceNode; id: string; finish: () => void } | null = null;
+/** Counts play requests, so a slow start (output device) does not run after a newer play/stop. */
+let playToken = 0;
 
-/** Plays a voice message; only one plays at a time. onEnd fires when it stops (also when another starts). */
-export async function playVoice(id: string, bytes: Uint8Array, onEnd: () => void, from = 0): Promise<{ started: number; duration: number } | null> {
+/**
+ * Plays a voice message; only one plays at a time. onEnd fires exactly once when it stops: at the end,
+ * on stopVoice() (pause) and when another one starts. Returns null for broken data, false if it was
+ * stopped again before it could start. (Closing the AudioContext does not reliably fire
+ * "ended", so stopVoice calls it itself - before, the button stayed on "pause" and pausing seemed broken.)
+ */
+export async function playVoice(id: string, bytes: Uint8Array, onEnd: () => void, from = 0): Promise<{ started: number; duration: number } | null | false> {
     stopVoice();
+    const token = ++playToken;
     const decoded = decodeVoice(bytes);
     if (!decoded) return null;
     const ctx = new AudioContext();
     await routeToOutput(ctx);
+    if (token !== playToken) {
+        // paused or another message started while the output was being set up
+        ctx.close().catch(() => {});
+        onEnd();
+        return false;
+    }
     const buffer = ctx.createBuffer(1, decoded.pcm.length, decoded.rate);
     buffer.copyToChannel(decoded.pcm, 0);
     const src = ctx.createBufferSource();
     src.buffer = buffer;
     src.connect(ctx.destination);
-    src.onended = () => {
-        if (playing?.src === src) {
-            playing = null;
-            ctx.close().catch(() => {});
-        }
+    let done = false;
+    const finish = () => {
+        if (done) return;
+        done = true;
+        if (playing?.src === src) playing = null;
+        ctx.close().catch(() => {});
         onEnd();
     };
+    src.onended = finish;
     const offset = Math.max(0, Math.min(buffer.duration - 0.05, from));
     src.start(0, offset);
-    playing = { ctx, src, id };
+    playing = { ctx, src, id, finish };
     return { started: performance.now() - offset * 1000, duration: buffer.duration * 1000 };
 }
 
 export function stopVoice() {
+    playToken++;
     if (!playing) return;
     const p = playing;
     playing = null;
+    p.src.onended = null;
     try {
         p.src.stop();
     } catch {
         // already stopped
     }
-    p.ctx.close().catch(() => {});
+    p.finish();
 }
 
 export function formatDuration(ms: number) {
