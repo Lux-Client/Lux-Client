@@ -69,7 +69,7 @@ export default function FriendsBar({ instances, isGuest, onJoin, me }: {
     const { friends } = state.data;
     const incoming = state.data.incomingList.length;
     const online = friends.filter((f) => f.online).sort((a, b) => {
-        const rank = (f: Friend) => (f.activity?.kind === 'server' ? (f.activity.address ? 0 : 1) : f.activity?.kind === 'single' ? 2 : 3);
+        const rank = (f: Friend) => (f.activity?.kind === 'server' ? (f.activity.address ? 0 : 1) : f.activity?.kind === 'single' ? 2 : f.activity?.kind === 'launcher' ? 4 : 3);
         return rank(a) - rank(b) || a.name.localeCompare(b.name);
     });
     const shown = online.slice(0, MAX_SHOWN);

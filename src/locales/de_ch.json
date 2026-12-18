@@ -1561,6 +1561,7 @@
         "device_default": "Standard (System)",
         "mic_test": "Mikrofon testen",
         "mic_test_stop": "Stopp und anhören",
-        "mic_test_short": "Zu kurz - sprich etwas länger."
+        "mic_test_short": "Zu kurz - sprich etwas länger.",
+        "in_launcher": "Im Lux Launcher"
     }
 }

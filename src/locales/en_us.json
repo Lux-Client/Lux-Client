@@ -1916,6 +1916,7 @@
         "device_default": "Default (system)",
         "mic_test": "Test microphone",
         "mic_test_stop": "Stop and listen",
-        "mic_test_short": "Too short - speak a little longer."
+        "mic_test_short": "Too short - speak a little longer.",
+        "in_launcher": "In the Lux Launcher"
     }
 }

@@ -25,7 +25,7 @@ import {
 // private: auf einem Server, den der Freund nicht teilt (IP-Server oder Teilen aus).
 // icon: 64x64-Servericon von der Lux-API (nur bekannte grosse oder geteilte Server).
 export type FriendActivity = {
-    kind: 'menu' | 'single' | 'server';
+    kind: 'menu' | 'single' | 'server' | 'launcher';
     version?: string | null;
     server?: string | null;
     address?: string;
@@ -126,6 +126,7 @@ export function useDescribeActivity() {
         const v = a.version ? ` · ${a.version}` : '';
         if (a.kind === 'server') return pre + (a.server ? t('friends.on_server', { server: a.server }) : t('friends.on_private_server')) + v;
         if (a.kind === 'single') return pre + t('friends.singleplayer') + v;
+        if (a.kind === 'launcher') return pre + t('friends.in_launcher', 'In the Lux Launcher');
         return pre + t('friends.in_menu') + v;
     }, [t]);
 }
@@ -499,7 +500,7 @@ function Lightbox({ img, onClose }: { img: ChatImage | null; onClose: () => void
 type Pending = { file: File; preview: string };
 type ReportReason = 'spam' | 'harassment' | 'inappropriate' | 'scam' | 'other';
 
-const STATE_POLL_MS = 2500;
+const STATE_POLL_MS = 1500;
 /** Every so often the newest page is loaded again in full (safety net for missed deletes/edits). */
 const RESYNC_MS = 20000;
 const TYPING_EVERY_MS = 3000;
