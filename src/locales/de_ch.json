@@ -1553,6 +1553,14 @@
         "voice_record": "Sprachnachricht aufnehmen (max. 5 Minuten)",
         "save": "Speichern",
         "delete_title": "Nachricht löschen?",
-        "delete_text": "Die Nachricht wird für euch beide entfernt. Das lässt sich nicht rückgängig machen."
+        "delete_text": "Die Nachricht wird für euch beide entfernt. Das lässt sich nicht rückgängig machen.",
+        "voice_devices": "Sprachnachrichten",
+        "voice_devices_local": "Nur auf diesem PC",
+        "microphone": "Mikrofon",
+        "output": "Ausgabe",
+        "device_default": "Standard (System)",
+        "mic_test": "Mikrofon testen",
+        "mic_test_stop": "Stopp und anhören",
+        "mic_test_short": "Zu kurz - sprich etwas länger."
     }
 }

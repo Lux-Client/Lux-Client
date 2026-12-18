@@ -1908,6 +1908,14 @@
         "voice_record": "Record voice message (max. 5 minutes)",
         "save": "Save",
         "delete_title": "Delete message?",
-        "delete_text": "The message is removed for both of you. This cannot be undone."
+        "delete_text": "The message is removed for both of you. This cannot be undone.",
+        "voice_devices": "Voice messages",
+        "voice_devices_local": "Only on this PC",
+        "microphone": "Microphone",
+        "output": "Output",
+        "device_default": "Default (system)",
+        "mic_test": "Test microphone",
+        "mic_test_stop": "Stop and listen",
+        "mic_test_short": "Too short - speak a little longer."
     }
 }

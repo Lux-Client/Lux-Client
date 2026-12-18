@@ -12,7 +12,10 @@ import { Button } from '../ui/button';
 import { Switch } from '../ui/switch';
 import ConfirmationModal from '../ConfirmationModal';
 import { useNotification } from '../../context/NotificationContext';
-import { formatDuration, playVoice, Recorder, startRecording, stopVoice } from '../../utils/luxVoice';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
+import {
+    formatDuration, getVoiceDevice, listVoiceDevices, playVoice, Recorder, setVoiceDevice, startRecording, stopVoice, VoiceDevice
+} from '../../utils/luxVoice';
 
 /* "Alle Freunde": komplette Liste, Anfragen, Blockierte, Profil und Chat mit Bildern.
    Bilder: Vorschau vor dem Senden nur als lokale blob:-URL der gewaehlten Datei; alles,
@@ -184,6 +187,137 @@ function useSaveSettings(initial: FriendSettings | undefined, reload: () => Prom
     return [value, save] as const;
 }
 
+const DEFAULT_DEVICE = '__default__';
+
+/** Microphone and output for voice messages (only on this PC) plus a quick microphone test. */
+function VoiceDevicesSection({ open }: { open: boolean }) {
+    const { t } = useTranslation();
+    const [devices, setDevices] = useState<{ inputs: VoiceDevice[]; outputs: VoiceDevice[] } | null>(null);
+    const [input, setInput] = useState(() => getVoiceDevice('input'));
+    const [output, setOutput] = useState(() => getVoiceDevice('output'));
+    const [testing, setTesting] = useState(false);
+    const [level, setLevel] = useState(0);
+    const [hint, setHint] = useState<string | null>(null);
+    const rec = useRef<Recorder | null>(null);
+
+    const load = useCallback(async () => {
+        try {
+            setDevices(await listVoiceDevices(true));
+        } catch {
+            setDevices({ inputs: [], outputs: [] });
+        }
+    }, []);
+
+    useEffect(() => {
+        if (!open) return;
+        load();
+        const onChange = () => { load(); };
+        navigator.mediaDevices?.addEventListener?.('devicechange', onChange);
+        return () => navigator.mediaDevices?.removeEventListener?.('devicechange', onChange);
+    }, [open, load]);
+
+    const stopTest = useCallback((listen: boolean) => {
+        const r = rec.current;
+        rec.current = null;
+        setTesting(false);
+        setLevel(0);
+        if (!r) return;
+        if (!listen) {
+            r.cancel();
+            return;
+        }
+        const bytes = r.stop();
+        if (!bytes) {
+            setHint(t('friends.mic_test_short', 'Too short - speak a little longer.'));
+            return;
+        }
+        setHint(null);
+        playVoice('lux-mic-test', bytes, () => {}).catch(() => {});
+    }, [t]);
+
+    // level meter + stop after 10 s
+    useEffect(() => {
+        if (!testing) return;
+        const id = window.setInterval(() => {
+            const r = rec.current;
+            if (!r) return;
+            setLevel(Math.min(1, Math.sqrt(r.level())));
+            if (r.elapsed() >= 10000) stopTest(true);
+        }, 80);
+        return () => window.clearInterval(id);
+    }, [testing, stopTest]);
+
+    // closing the dialog ends a running test
+    useEffect(() => {
+        if (!open && rec.current) stopTest(false);
+    }, [open, stopTest]);
+    useEffect(() => () => { rec.current?.cancel(); rec.current = null; }, []);
+
+    const startTest = async () => {
+        setHint(null);
+        stopVoice();
+        try {
+            rec.current = await startRecording(() => stopTest(true));
+            setTesting(true);
+        } catch {
+            setHint(t('friends.mic_denied', 'No microphone found or access was denied.'));
+        }
+    };
+
+    const choose = (kind: 'input' | 'output', v: string) => {
+        const id = v === DEFAULT_DEVICE ? '' : v;
+        setVoiceDevice(kind, id);
+        if (kind === 'input') {
+            setInput(id);
+            if (rec.current) {
+                stopTest(false);
+                window.setTimeout(startTest, 50);
+            }
+        } else {
+            setOutput(id);
+        }
+    };
+
+    const row = (kind: 'input' | 'output', label: string, value: string, list: VoiceDevice[] | undefined) => {
+        const missing = !!value && !!list && !list.some((d) => d.id === value);
+        return (
+            <div className="flex items-center gap-3">
+                <span className="w-24 shrink-0 text-sm">{label}</span>
+                <Select value={missing || !value ? DEFAULT_DEVICE : value} onValueChange={(v) => choose(kind, v)}>
+                    <SelectTrigger className="h-8 min-w-0 flex-1 text-xs transition-colors hover:bg-muted/50">
+                        <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent className="z-[230]">
+                        <SelectItem value={DEFAULT_DEVICE}>{t('friends.device_default', 'Default (system)')}</SelectItem>
+                        {(list || []).map((d) => <SelectItem key={d.id} value={d.id}>{d.label}</SelectItem>)}
+                    </SelectContent>
+                </Select>
+            </div>
+        );
+    };
+
+    return (
+        <div className="space-y-2 border-t border-border pt-3">
+            <p className="text-[11px] font-medium uppercase tracking-wider text-muted-foreground">
+                {t('friends.voice_devices', 'Voice messages')}
+                <span className="ml-2 normal-case tracking-normal opacity-70">{t('friends.voice_devices_local', 'Only on this PC')}</span>
+            </p>
+            {row('input', t('friends.microphone', 'Microphone'), input, devices?.inputs)}
+            {row('output', t('friends.output', 'Output'), output, devices?.outputs)}
+            <div className="flex items-center gap-3 pt-1">
+                <Button size="sm" variant={testing ? 'destructive' : 'secondary'} className="h-8 shrink-0 gap-1.5 text-xs" onClick={() => (testing ? stopTest(true) : startTest())}>
+                    <Mic className="h-3.5 w-3.5" />
+                    {testing ? t('friends.mic_test_stop', 'Stop and listen') : t('friends.mic_test', 'Test microphone')}
+                </Button>
+                <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full rounded-full bg-primary transition-[width] duration-100 ease-out" style={{ width: `${Math.round(level * 100)}%` }} />
+                </div>
+            </div>
+            {hint && <p className="text-[11px] text-destructive">{hint}</p>}
+        </div>
+    );
+}
+
 /** Gear: who may send requests, server sharing and the own status. */
 function FriendSettingsDialog({ open, onClose, value, save, maxRequests }: {
     open: boolean;
@@ -231,15 +365,16 @@ function FriendSettingsDialog({ open, onClose, value, save, maxRequests }: {
                     </div>
                     <label className="flex cursor-pointer items-start gap-3">
                         <div className="min-w-0 flex-1">
-                            <p className="text-sm">{t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')}</p>
+                            <p className="text-sm">{t('friends.share_server', 'Show my server to Lux friends')}</p>
                             <p className="mt-0.5 text-[11px] leading-snug text-muted-foreground">
                                 {value.shareServer
-                                    ? t('friends.share_server_on', 'Freunde sehen Server mit Domain (z. B. play.example.net). Server per IP bleiben privat.')
-                                    : t('friends.share_server_off', 'Freunde sehen nur große Server wie Hypixel, sonst "Auf einem privaten Server".')}
+                                    ? t('friends.share_server_on', 'Friends see servers joined by domain (e.g. play.example.net). Servers joined by IP stay private.')
+                                    : t('friends.share_server_off', 'Friends only see big servers like Hypixel, otherwise "On a private server".')}
                             </p>
                         </div>
-                        <Switch checked={value.shareServer !== false} onCheckedChange={(v) => save({ shareServer: v })} aria-label={t('friends.share_server', 'Meinen Server Lux-Freunden zeigen')} />
+                        <Switch checked={value.shareServer !== false} onCheckedChange={(v) => save({ shareServer: v })} aria-label={t('friends.share_server', 'Show my server to Lux friends')} />
                     </label>
+                    <VoiceDevicesSection open={open} />
                 </div>
             </DialogContent>
         </Dialog>

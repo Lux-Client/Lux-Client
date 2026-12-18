@@ -99,11 +99,77 @@ export type Recorder = {
     cancel: () => void;
 };
 
-/** Starts recording from the default microphone. Stops by itself after 5 minutes (onLimit). */
+// ---------------------------------------------------------------- devices (chosen in the friends settings)
+
+const INPUT_KEY = 'lux.voice.input';
+const OUTPUT_KEY = 'lux.voice.output';
+
+export type VoiceDevice = { id: string; label: string };
+
+/** Chosen microphone / output (deviceId, '' = system default). Stored only on this PC. */
+export function getVoiceDevice(kind: 'input' | 'output'): string {
+    try {
+        return localStorage.getItem(kind === 'input' ? INPUT_KEY : OUTPUT_KEY) || '';
+    } catch {
+        return '';
+    }
+}
+
+export function setVoiceDevice(kind: 'input' | 'output', id: string) {
+    try {
+        if (id) localStorage.setItem(kind === 'input' ? INPUT_KEY : OUTPUT_KEY, id);
+        else localStorage.removeItem(kind === 'input' ? INPUT_KEY : OUTPUT_KEY);
+    } catch {
+        // storage blocked - then just the default
+    }
+}
+
+/** Lists microphones and outputs. Names are only visible once the microphone was allowed once, so askAccess opens it briefly. */
+export async function listVoiceDevices(askAccess = false): Promise<{ inputs: VoiceDevice[]; outputs: VoiceDevice[] }> {
+    let list = await navigator.mediaDevices.enumerateDevices();
+    if (askAccess && list.some((d) => d.kind === 'audioinput' && !d.label)) {
+        try {
+            const s = await navigator.mediaDevices.getUserMedia({ audio: true });
+            s.getTracks().forEach((t) => t.stop());
+            list = await navigator.mediaDevices.enumerateDevices();
+        } catch {
+            // no microphone or not allowed - the list stays without names
+        }
+    }
+    const pick = (kind: 'audioinput' | 'audiooutput') => list
+        .filter((d) => d.kind === kind && d.deviceId && d.deviceId !== 'default' && d.deviceId !== 'communications')
+        .map((d, i) => ({ id: d.deviceId, label: d.label || `${kind === 'audioinput' ? 'Microphone' : 'Output'} ${i + 1}` }));
+    return { inputs: pick('audioinput'), outputs: pick('audiooutput') };
+}
+
+async function openMicrophone(): Promise<MediaStream> {
+    const base = { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+    const id = getVoiceDevice('input');
+    if (id) {
+        try {
+            return await navigator.mediaDevices.getUserMedia({ audio: { ...base, deviceId: { exact: id } } });
+        } catch {
+            // chosen microphone is gone (unplugged) - fall back to the default one
+        }
+    }
+    return navigator.mediaDevices.getUserMedia({ audio: base });
+}
+
+/** Sends the audio of ctx to the chosen output device (default if it is gone or not supported). */
+async function routeToOutput(ctx: AudioContext) {
+    const id = getVoiceDevice('output');
+    const c = ctx as AudioContext & { setSinkId?: (id: string) => Promise<void> };
+    if (!id || typeof c.setSinkId !== 'function') return;
+    try {
+        await c.setSinkId(id);
+    } catch {
+        // device gone - stay on the default output
+    }
+}
+
+/** Starts recording from the chosen (or default) microphone. Stops by itself after 5 minutes (onLimit). */
 export async function startRecording(onLimit: () => void): Promise<Recorder> {
-    const stream = await navigator.mediaDevices.getUserMedia({
-        audio: { channelCount: 1, echoCancellation: true, noiseSuppression: true, autoGainControl: true }
-    });
+    const stream = await openMicrophone();
     const ctx = new AudioContext({ sampleRate: VOICE_RATE });
     const source = ctx.createMediaStreamSource(stream);
     // ScriptProcessor is old but needs no extra worklet file (and works everywhere in Electron).
@@ -162,6 +228,7 @@ export async function playVoice(id: string, bytes: Uint8Array, onEnd: () => void
     const decoded = decodeVoice(bytes);
     if (!decoded) return null;
     const ctx = new AudioContext();
+    await routeToOutput(ctx);
     const buffer = ctx.createBuffer(1, decoded.pcm.length, decoded.rate);
     buffer.copyToChannel(decoded.pcm, 0);
     const src = ctx.createBufferSource();
