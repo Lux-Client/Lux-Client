@@ -827,7 +827,11 @@
         "uninstall": "Uninstall",
         "view_online": "View Online",
         "theme_marketplace": "Theme Marketplace",
-        "theme_marketplace_desc": "Discover and install custom themes built by the community."
+        "theme_marketplace_desc": "Discover and install custom themes built by the community.",
+        "crashed_short": "Extension crashed and was disabled",
+        "crashed_disabled": "Extension \"{{name}}\" crashed and was disabled.",
+        "crash_start_disabled": "The launcher crashed last time. These extensions were disabled: {{names}}",
+        "crash_restart_hint": "Extensions were active. They will be disabled on restart, so the launcher can start again."
     },
     "search": {
         "title": "Browse content",

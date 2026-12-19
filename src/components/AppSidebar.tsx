@@ -3,6 +3,7 @@ import { useTranslation } from 'react-i18next';
 import { isFeatureEnabled } from '../config/featureFlags';
 import { filterInstancesForMode } from '../utils/instanceTypes';
 import ExtensionSlot from './Extensions/ExtensionSlot';
+import ExtensionBoundary from './Extensions/ExtensionBoundary';
 import { cn } from '../lib/utils';
 import { Tooltip, TooltipContent, TooltipTrigger, TooltipProvider } from './ui/tooltip';
 import { ScrollArea } from './ui/scroll-area';
@@ -12,6 +13,25 @@ import {
   LogOut, Plus, Play, ChevronLeft, ChevronRight, List, Gamepad2, Activity
 } from 'lucide-react';
 import { useExtensions } from '../context/ExtensionContext';
+
+// Extension tabs bring their own icon. Accept a component or an already created
+// element, and keep a broken icon from crashing the sidebar (and with it the
+// whole launcher): the extension is switched off and the puzzle icon is shown.
+const makeExtensionTabIcon = (tab) => {
+  const raw = tab.icon;
+  const ExtensionTabIcon = (props) => {
+    let content;
+    if (React.isValidElement(raw)) content = raw;
+    else if (typeof raw === 'function' || (raw && typeof raw === 'object' && raw.$$typeof)) content = React.createElement(raw, props);
+    else content = <Puzzle {...props} />;
+    return (
+      <ExtensionBoundary extensionId={tab.extensionId} fallback={<Puzzle {...props} />}>
+        {content}
+      </ExtensionBoundary>
+    );
+  };
+  return ExtensionTabIcon;
+};
 
 function AppSidebar({
   currentView,
@@ -26,6 +46,9 @@ function AppSidebar({
 }) {
   const { t } = useTranslation();
   const { registeredTabs } = useExtensions() || { registeredTabs: [] };
+  const extensionTabIcons = React.useMemo(() => new Map(
+    (registeredTabs || []).map((tab) => [tab.tabId, makeExtensionTabIcon(tab)])
+  ), [registeredTabs]);
   const [recentInstances, setRecentInstances] = useState([]);
   const [settings, setSettings] = useState({ showDisabledFeatures: false });
 
@@ -234,7 +257,7 @@ function AppSidebar({
               }).map(tab => (
                 <NavItem
                   key={tab.tabId}
-                  item={{ id: tab.tabId, label: tab.label, icon: tab.icon || Puzzle }}
+                  item={{ id: tab.tabId, label: tab.label, icon: extensionTabIcons.get(tab.tabId) || Puzzle }}
                 />
               ))}
             </div>

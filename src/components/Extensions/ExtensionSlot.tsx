@@ -1,31 +1,11 @@
 import React from 'react';
 import { useExtensions } from '../../context/ExtensionContext';
-
-class ExtensionErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
-    constructor(props: { children: React.ReactNode }) {
-        super(props);
-        this.state = { hasError: false };
-    }
-
-    static getDerivedStateFromError(error: any) {
-        return { hasError: true };
-    }
-
-    componentDidCatch(error: any, errorInfo: any) {
-        console.error("Extension Slot Error:", error, errorInfo);
-    }
-
-    render() {
-        if (this.state.hasError) {
-            return <div className="text-red-500 text-xs p-2 bg-red-500/10 rounded">Extension Error</div>;
-        }
-
-        return this.props.children;
-    }
-}
+import ExtensionBoundary from './ExtensionBoundary';
+import { useTranslation } from 'react-i18next';
 
 const ExtensionSlot = ({ name, className, context, style }: { name: string; className?: string; context?: any; style?: React.CSSProperties }) => {
     const { getViews } = useExtensions();
+    const { t } = useTranslation();
     const views = getViews(name);
 
     if (views.length === 0) return null;
@@ -38,9 +18,13 @@ const ExtensionSlot = ({ name, className, context, style }: { name: string; clas
             {views.map(view => {
                 const Component = view.component;
                 return (
-                    <ExtensionErrorBoundary key={view.id}>
+                    <ExtensionBoundary
+                        key={view.id}
+                        extensionId={view.extensionId}
+                        fallback={<div className="text-red-500 text-xs p-2 bg-red-500/10 rounded">{t('extensions.crashed_short', 'Extension crashed and was disabled')}</div>}
+                    >
                         <Component context={context} api={view.api} />
-                    </ExtensionErrorBoundary>
+                    </ExtensionBoundary>
                 );
             })}
         </div>

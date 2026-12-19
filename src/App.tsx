@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef, useMemo, useCallback } from 'react';
-import { ExtensionProvider } from './context/ExtensionContext';
+import { ExtensionProvider, rememberExtensionCrash } from './context/ExtensionContext';
 import { Analytics } from './services/Analytics';
 import ExtensionSlot from './components/Extensions/ExtensionSlot';
 const Dashboard = React.lazy(() => import('./pages/Dashboard'));
@@ -185,31 +185,40 @@ const getPageTransitionPreset = (preset) => {
     return PAGE_TRANSITION_PRESETS[DEFAULT_PAGE_ANIMATION_PRESET];
 };
 
-class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean }> {
+class ErrorBoundary extends React.Component<{ children: React.ReactNode }, { hasError: boolean; extensionsDisabled: boolean }> {
     constructor(props: { children: React.ReactNode }) {
         super(props);
-        this.state = { hasError: false };
+        this.state = { hasError: false, extensionsDisabled: false };
     }
     static getDerivedStateFromError(error: any) {
         return { hasError: true };
     }
     componentDidCatch(error: any, errorInfo: any) {
         console.error("ErrorBoundary caught an error", error, errorInfo);
+        // If extensions were loaded, switch them off on the next start, so a broken
+        // extension can't trap the launcher in a crash on every start.
+        const culprits = rememberExtensionCrash(error, errorInfo && errorInfo.componentStack);
+        if (culprits.length > 0) this.setState({ extensionsDisabled: true });
     }
     render() {
         if (this.state.hasError) {
-            return <ErrorFallback />;
+            return <ErrorFallback extensionsDisabled={this.state.extensionsDisabled} />;
         }
         return this.props.children;
     }
 }
 
-function ErrorFallback() {
+function ErrorFallback({ extensionsDisabled = false }: { extensionsDisabled?: boolean }) {
     const { t } = useTranslation();
     return (
         <div className="h-screen w-screen flex flex-col items-center justify-center bg-background text-foreground p-8 text-center">
             <h1 className="text-4xl font-bold mb-4 text-destructive">{t('common.error_title')}</h1>
             <p className="text-muted-foreground mb-8 max-w-md">{t('common.error_desc')}</p>
+            {extensionsDisabled && (
+                <p className="text-muted-foreground -mt-4 mb-8 max-w-md text-sm">
+                    {t('extensions.crash_restart_hint', 'Extensions were active. They will be disabled on restart, so the launcher can start again.')}
+                </p>
+            )}
             <button
                 onClick={() => window.location.reload()}
                 className="bg-primary text-primary-foreground px-8 py-3 rounded-lg font-bold hover:opacity-90 transition-opacity"

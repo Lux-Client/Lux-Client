@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../context/NotificationContext';
 import ExtensionSlot from '../components/Extensions/ExtensionSlot';
-import { useExtensions } from '../context/ExtensionContext';
+import { useExtensions, ExtensionContext } from '../context/ExtensionContext';
 import { isFeatureEnabled } from '../config/featureFlags';
 import ToggleBox from '../components/ToggleBox';
 import ConfirmationModal from '../components/ConfirmationModal';
@@ -55,8 +55,11 @@ import {
 } from 'lucide-react';
 
 // An extension crashing must not take the whole settings page down with it.
-class ExtensionSettingsBoundary extends React.Component<{ children: React.ReactNode; name: string }, { hasError: boolean }> {
-    constructor(props: { children: React.ReactNode; name: string }) {
+class ExtensionSettingsBoundary extends React.Component<{ children: React.ReactNode; name: string; extensionId: string }, { hasError: boolean }> {
+    static contextType = ExtensionContext;
+    declare context: any;
+
+    constructor(props: { children: React.ReactNode; name: string; extensionId: string }) {
         super(props);
         this.state = { hasError: false };
     }
@@ -67,6 +70,9 @@ class ExtensionSettingsBoundary extends React.Component<{ children: React.ReactN
 
     componentDidCatch(error: any, errorInfo: any) {
         console.error(`[Extension:${this.props.name}] Settings render error:`, error, errorInfo);
+        if (this.context && typeof this.context.reportExtensionCrash === 'function') {
+            this.context.reportExtensionCrash(this.props.extensionId, error);
+        }
     }
 
     render() {
@@ -2085,7 +2091,7 @@ function Settings({ mode = 'default', onRestartGuide = null, onClose = null, dis
                                     {group.sections.map((section) => {
                                         const Component = section.component;
                                         return (
-                                            <ExtensionSettingsBoundary key={section.sectionId} name={group.name}>
+                                            <ExtensionSettingsBoundary key={section.sectionId} name={group.name} extensionId={section.extensionId}>
                                                 {section.label && (
                                                     <p className="mb-2 text-xs font-medium text-muted-foreground">{section.label}</p>
                                                 )}

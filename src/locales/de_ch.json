@@ -779,7 +779,11 @@
         "uninstall": "Deinstalliere",
         "view_online": "Online aluege",
         "theme_marketplace": "Theme Marketplace",
-        "theme_marketplace_desc": "Discover and install custom themes built by the community."
+        "theme_marketplace_desc": "Discover and install custom themes built by the community.",
+        "crashed_short": "Erweiterung ist abgestürzt und wurde deaktiviert",
+        "crashed_disabled": "Erweiterung „{{name}}“ ist abgestürzt und wurde deaktiviert.",
+        "crash_start_disabled": "Der Launcher ist beim letzten Mal abgestürzt. Diese Erweiterungen wurden deaktiviert: {{names}}",
+        "crash_restart_hint": "Es waren Erweiterungen aktiv. Sie werden beim Neustart deaktiviert, damit der Launcher wieder startet."
     },
     "search": {
         "title": "Inhalt durchluege",
