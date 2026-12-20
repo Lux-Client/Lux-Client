@@ -303,7 +303,13 @@ function App() {
     const [isPending, startTransition] = React.useTransition();
     const [currentMode, setCurrentMode] = useState('launcher');
     const [userProfile, setUserProfile] = useState(null);
-    const [isGuest, setIsGuest] = useState(false);
+    const [guestMode, setIsGuest] = useState(false);
+    const isGuest = guestMode && !userProfile;
+
+    // Account switching can also sign in through the top bar while in guest mode.
+    useEffect(() => {
+        if (userProfile) setIsGuest(false);
+    }, [userProfile]);
     const [theme, setTheme] = useState(DEFAULT_THEME);
     const [selectedInstance, setSelectedInstance] = useState(null);
     const [selectedServer, setSelectedServer] = useState(null);
@@ -1049,6 +1055,7 @@ function App() {
         } catch (e) { }
 
         startTransition(() => {
+            setIsGuest(false);
             setUserProfile(profile);
             Analytics.setProfile(profile);
             setCurrentMode(startupDestination.mode);
