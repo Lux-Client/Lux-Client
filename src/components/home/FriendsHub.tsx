@@ -987,7 +987,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
             onDragLeave={() => setDragOver(false)}
             onDrop={(e) => { e.preventDefault(); setDragOver(false); if (e.dataTransfer?.files?.length) addFiles(e.dataTransfer.files); }}
         >
-            <div className="flex items-center gap-3 border-b border-border py-3 pl-4 pr-12">
+            <div className="flex items-center h-[60px] shrink-0 gap-3 border-b border-border pl-4 pr-12">
                 <button type="button" onClick={onBack} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground md:hidden"><ArrowLeft className="h-4 w-4" /></button>
                 <FriendAvatar uuid={friend.uuid} name={friend.name} status={friendStatus(friend)} />
                 <div className="min-w-0 flex-1">
@@ -1219,7 +1219,7 @@ function FriendProfile({ friend, onChat, onBack, onAction }: {
     ] : [];
     return (
         <div className="flex h-full min-h-0 flex-col overflow-y-auto">
-            <div className="flex items-center gap-2 border-b border-border py-3 pl-4 pr-12">
+            <div className="flex items-center h-[60px] shrink-0 gap-2 border-b border-border pl-4 pr-12">
                 <button type="button" onClick={onBack} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground"><ArrowLeft className="h-4 w-4" /></button>
                 <p className="text-sm font-semibold">{t('friends.profile', 'Profil')}</p>
             </div>
@@ -1375,7 +1375,7 @@ export default function FriendsHub({ open, onOpenChange, data, reload, initial, 
 
     return (
         <Dialog open={open} onOpenChange={onOpenChange}>
-            <DialogContent className="flex h-[80vh] max-h-[760px] w-[95vw] max-w-5xl flex-col gap-0 overflow-hidden p-0">
+            <DialogContent closeClassName="right-3 top-[14px] flex h-8 w-8 items-center justify-center rounded-md hover:bg-accent" className="flex h-[80vh] max-h-[760px] w-[95vw] max-w-5xl flex-col gap-0 overflow-hidden p-0">
                 <DialogTitle className="sr-only">{t('friends.title')}</DialogTitle>
                 <DialogDescription className="sr-only">{t('friends.all', 'Alle Freunde')}</DialogDescription>
                 <div className="flex min-h-0 flex-1">

@@ -10,8 +10,17 @@ export const DEFAULT_OPEN_CLIENT_MOD_IDS = [
     'Bh37bMuy',
     'LQ3K71Q1',
     'OVuFYfre',
-    'Qr0NYZsM'
+    'NNAgCjsB',
+    'uXXizFIs',
+    'g96Z4WVZ',
+    'fQEb0iXm',
+    'mOgUt4GM'
 ];
+
+// Libraries the mods above bring along (Konkrete for Just Zoom, Text Placeholder API for Mod Menu).
+const CLIENT_LIBRARY_MOD_IDS = ['J81TRJWm', 'eXts2L7r'];
+
+export const isIncludedClientMod = (projectId) => DEFAULT_OPEN_CLIENT_MOD_IDS.includes(projectId) || CLIENT_LIBRARY_MOD_IDS.includes(projectId);
 
 export const normalizeClientModIdList = (modIds = []) => {
     if (!Array.isArray(modIds)) return [];

@@ -1532,7 +1532,22 @@ function App() {
             }
 
             if (currentView === 'mods') {
-                return <ClientMods />;
+                return (
+                    <ClientMods
+                        runningInstances={effectiveRunningInstances}
+                        renderInstance={(instance, onBack, onInstanceUpdate) => (
+                            <InstanceDetails
+                                clientProfile
+                                instance={instance}
+                                onBack={onBack}
+                                runningInstances={effectiveRunningInstances}
+                                onInstanceUpdate={onInstanceUpdate}
+                                isGuest={isGuest}
+                                accentFromInstance={appSettings.accentFromInstance !== false}
+                            />
+                        )}
+                    />
+                );
             }
 
             if (currentView === 'skins' && !isGuest) {

@@ -1,9 +1,8 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { useNotification } from '../context/NotificationContext';
-import { resolveClientAutoInstallModIds } from '../config/clientDefaults';
-import { filterInstancesForMode, getOpenClientCreateOptions } from '../utils/instanceTypes';
-import { installLuxClientMod, loadLuxModInfo } from '../utils/luxMod';
+import { filterInstancesForMode } from '../utils/instanceTypes';
+import { isPreparedInstance, loadClientVersions, prepareClientInstance, requestClientProfile, usePrepareProgress } from '../utils/clientProfiles';
 import { Button } from '../components/ui/button';
 import { Play, Download, Loader2, RefreshCw, Puzzle, CheckCircle2, Square, Lock, Keyboard, MousePointerClick } from 'lucide-react';
 import { getClientVersionArt, getClientDropName, groupClientVersions, useVersionArt } from '../utils/clientVersionArt';
@@ -35,61 +34,24 @@ function Client() {
     const [selectedVersion, setSelectedVersion] = useState('');
     const [isLoadingVersions, setIsLoadingVersions] = useState(true);
     const [isBusy, setIsBusy] = useState(false);
-    const [configuredModIds, setConfiguredModIds] = useState<string[]>([]);
     const [updates, setUpdates] = useState<Record<string, any>>({});
     const [isUpdating, setIsUpdating] = useState(false);
     const [installState, setInstallState] = useState({ active: false, instanceName: '', progress: 0 });
     const [running, setRunning] = useState<Record<string, string>>({});
     const [mods, setMods] = useState<any[]>([]);
     const [loadingMods, setLoadingMods] = useState(false);
-    const launchAfterInstall = useRef('');
-
-    const resolveConfiguredModIds = (settings: any) => {
-        if (Array.isArray(settings?.openClientAutoInstallMods)) {
-            return resolveClientAutoInstallModIds(settings.openClientAutoInstallMods);
-        }
-        return resolveClientAutoInstallModIds();
-    };
+    const prepareProgress = usePrepareProgress();
 
     const loadVersions = async () => {
         setIsLoadingVersions(true);
         try {
-            const [supportedRes, luxInfo] = await Promise.all([
-                window.electronAPI.getSupportedGameVersions('Fabric'),
-                loadLuxModInfo()
-            ]);
-
-            if (supportedRes?.success && Array.isArray(supportedRes.versions) && supportedRes.versions.length > 0) {
-                const allFabricVersions = supportedRes.versions
-                    .filter((version: any) => /^\d+\.\d+(\.\d+)?$/.test(version))
-                    .map((version: any) => String(version));
-                // The Lux Client mod is mandatory here, so once it is released only offer versions it exists for.
-                const luxFabricVersions = luxInfo.released
-                    ? allFabricVersions.filter((version: string) => luxInfo.versions.includes(version))
-                    : [];
-                const fabricVersions = luxFabricVersions.length > 0 ? luxFabricVersions : allFabricVersions.slice(0, 8);
-
-                setAvailableVersions(fabricVersions);
-                setSelectedVersion((prev) => {
-                    if (prev && fabricVersions.includes(prev)) return prev;
-                    const remembered = readLastVersion();
-                    return remembered && fabricVersions.includes(remembered) ? remembered : fabricVersions[0] || '';
-                });
-                return;
-            }
-
-            const vanillaRes = await window.electronAPI.getVanillaVersions();
-            if (vanillaRes?.success && Array.isArray(vanillaRes.versions)) {
-                const releaseVersions = vanillaRes.versions
-                    .filter((version: any) => version.type === 'release')
-                    .map((version: any) => version.id)
-                    .slice(0, 8);
-                setAvailableVersions(releaseVersions);
-                setSelectedVersion((prev) => (prev && releaseVersions.includes(prev) ? prev : releaseVersions[0] || ''));
-            } else {
-                setAvailableVersions([]);
-                setSelectedVersion('');
-            }
+            const versions = await loadClientVersions();
+            setAvailableVersions(versions);
+            setSelectedVersion((prev) => {
+                if (prev && versions.includes(prev)) return prev;
+                const remembered = readLastVersion();
+                return remembered && versions.includes(remembered) ? remembered : versions[0] || '';
+            });
         } catch (error) {
             console.error('[Client] Failed to load versions:', error);
             addNotification(t('client_page.errors.load_versions', 'Could not load versions.'), 'error');
@@ -106,17 +68,6 @@ function Client() {
             setInstances(filterInstancesForMode(list, 'client'));
         } catch (error) {
             console.error('[Client] Failed to load instances:', error);
-        }
-    };
-
-    const loadClientSettings = async () => {
-        try {
-            const settingsRes = await window.electronAPI.getSettings();
-            if (settingsRes?.success) {
-                setConfiguredModIds(resolveConfiguredModIds(settingsRes.settings));
-            }
-        } catch (error) {
-            console.error('[Client] Failed to load settings:', error);
         }
     };
 
@@ -172,64 +123,12 @@ function Client() {
         }
     };
 
-    const installConfiguredMods = async (instanceName: string, mcVersion: string) => {
-        if (!configuredModIds.length) return;
-
-        for (const projectId of configuredModIds) {
-            try {
-                const versionsRes = await window.electronAPI.getModVersions(projectId, ['fabric'], [mcVersion]);
-                if (!versionsRes?.success || !Array.isArray(versionsRes.versions) || versionsRes.versions.length === 0) {
-                    continue;
-                }
-
-                const targetVersion = versionsRes.versions[0];
-                const file = targetVersion.files?.find((entry: any) => entry.primary) || targetVersion.files?.[0];
-                if (!file) continue;
-
-                await window.electronAPI.installMod({
-                    instanceName,
-                    projectId,
-                    versionId: targetVersion.id,
-                    filename: file.filename,
-                    url: file.url,
-                    projectType: 'mod'
-                });
-            } catch (error) {
-                console.error(`[Client] Failed to auto-install mod ${projectId}:`, error);
-            }
-        }
-    };
-
-    // Lux Client is mandatory in the client: install it, update it, or put it back if it went missing.
-    const ensureLuxMod = async (instanceName: string, mcVersion: string) => {
-        try {
-            const status = await window.electronAPI.getLuxModStatus(instanceName, { force: false });
-            // No jar published for this version (yet): nothing to enforce.
-            if (status?.success && !status.available) return true;
-            const needsInstall = !status?.success || !status.installed || status.disabled || status.updateAvailable;
-            if (!needsInstall) return true;
-
-            const res = await installLuxClientMod(instanceName, mcVersion);
-            if (res?.success) return true;
-
-            // An update that failed still leaves a working Lux Client in place.
-            if (status?.success && status.installed && !status.disabled) return true;
-
-            addNotification(t('lux_mod.install_failed', 'Could not install Lux Client: {{error}}', { error: res?.error || 'unknown error' }), 'error');
-            return false;
-        } catch (error: any) {
-            addNotification(t('lux_mod.install_failed', 'Could not install Lux Client: {{error}}', { error: error.message }), 'error');
-            return false;
-        }
-    };
-
     const launch = async (instance: any) => {
         if (!instance) return;
         setIsBusy(true);
         try {
-            const luxReady = await ensureLuxMod(instance.name, instance.version);
-            if (!luxReady) return;
-
+            // The backend downloads the game on the first start and puts Lux Client back if it is missing.
+            if (isPreparedInstance(instance)) setInstallState({ active: true, instanceName: instance.name, progress: 0 });
             const result = await window.electronAPI.launchGame(instance.name);
             if (result?.success) {
                 setRunning((prev) => ({ ...prev, [instance.name]: 'launching' }));
@@ -239,14 +138,15 @@ function Client() {
         } catch (error: any) {
             addNotification(t('client_page.errors.play', 'Could not start client: {{error}}', { error: error.message }), 'error');
         } finally {
+            setInstallState({ active: false, instanceName: '', progress: 0 });
             setIsBusy(false);
+            void loadInstances();
         }
     };
 
     useEffect(() => {
         loadVersions();
         loadInstances();
-        loadClientSettings();
 
         const removeStatusListener = window.electronAPI?.onInstanceStatus?.(({ instanceName, status }: any) => {
             if (status === 'launching' || status === 'running') {
@@ -299,63 +199,13 @@ function Client() {
         loadMods(installedInstance.name);
     }, [installedInstance?.name]);
 
-    // "Install & play": start the game as soon as the background install has finished.
-    useEffect(() => {
-        if (!launchAfterInstall.current || installState.active) return;
-        const instance = instances.find((entry) => entry.name === launchAfterInstall.current);
-        if (!instance) return;
-        launchAfterInstall.current = '';
-        void launch(instance);
-    }, [installState.active, instances]);
-
-    const ensureUniqueName = (baseName: string) => {
-        const knownNames = new Set(instances.map((instance) => instance.name));
-        if (!knownNames.has(baseName)) return baseName;
-        let suffix = 2;
-        let nextName = `${baseName} (${suffix})`;
-        while (knownNames.has(nextName)) {
-            suffix += 1;
-            nextName = `${baseName} (${suffix})`;
-        }
-        return nextName;
-    };
-
     const handleInstall = async (version = selectedVersion) => {
         if (!version || isBusy) return;
-        const selectedVersion = version;
-
         setIsBusy(true);
         try {
-            let loaderVersion = null;
-            try {
-                const loaderRes = await window.electronAPI.getLoaderVersions('fabric', selectedVersion);
-                if (loaderRes?.success && Array.isArray(loaderRes.versions) && loaderRes.versions.length > 0) {
-                    loaderVersion = loaderRes.versions[0].version;
-                }
-            } catch (error) {
-                console.warn('[Client] Failed to resolve loader version, fallback to latest:', error);
-            }
-
-            const name = ensureUniqueName(`Client ${selectedVersion}`);
-            const result = await window.electronAPI.createInstance(
-                name,
-                selectedVersion,
-                'fabric',
-                null,
-                loaderVersion,
-                getOpenClientCreateOptions()
-            );
-
-            if (result?.success) {
-                const instanceName = result.instanceName || name;
-                setInstallState({ active: true, instanceName, progress: 0 });
-                await ensureLuxMod(instanceName, selectedVersion);
-                await installConfiguredMods(instanceName, selectedVersion);
-                launchAfterInstall.current = instanceName;
-                await loadInstances();
-            } else {
-                addNotification(t('client_page.errors.install', 'Installation failed: {{error}}', { error: result?.error || 'unknown error' }), 'error');
-            }
+            const instance = await prepareClientInstance(version);
+            await loadInstances();
+            await launch(instance);
         } catch (error: any) {
             addNotification(t('client_page.errors.install', 'Installation failed: {{error}}', { error: error.message }), 'error');
         } finally {
@@ -399,6 +249,8 @@ function Client() {
     };
 
     const isInstalling = installState.active;
+    const preparing = selectedVersion ? prepareProgress[selectedVersion] : undefined;
+    const isPrepared = isPreparedInstance(installedInstance);
     const updateCount = Object.keys(updates).length;
     const runState = installedInstance ? running[installedInstance.name] : undefined;
     const enabledMods = mods.filter((mod) => mod.enabled !== false);
@@ -463,6 +315,14 @@ function Client() {
                 </Button>
             );
         }
+        if (preparing) {
+            return (
+                <Button disabled className={base}>
+                    <Loader2 className="h-5 w-5 animate-spin" />
+                    {t('client_hub.preparing', 'Adding mods {{done}}/{{total}}', { done: preparing.done, total: preparing.total })}
+                </Button>
+            );
+        }
         if (runState) {
             return (
                 <Button variant="outline" onClick={handleStop} className={base}>
@@ -471,7 +331,7 @@ function Client() {
                 </Button>
             );
         }
-        if (installedInstance) {
+        if (installedInstance && !isPrepared) {
             return (
                 <Button onClick={() => launch(installedInstance)} disabled={isBusy || isUpdating} className={base}>
                     {isBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Play className="h-5 w-5 fill-current" />}
@@ -480,7 +340,7 @@ function Client() {
             );
         }
         return (
-            <Button onClick={() => handleInstall()} disabled={isBusy || !selectedVersion || isLoadingVersions} className={base}>
+            <Button onClick={() => (installedInstance ? launch(installedInstance) : handleInstall())} disabled={isBusy || !selectedVersion || isLoadingVersions} className={base}>
                 {isBusy ? <Loader2 className="h-5 w-5 animate-spin" /> : <Download className="h-5 w-5" />}
                 {t('client_hub.install_and_play', 'Install & play')}
             </Button>
@@ -489,6 +349,7 @@ function Client() {
 
     const statusLine = () => {
         if (isInstalling) return t('client_hub.installing_hint', 'The game starts by itself when everything is downloaded.');
+        if (isPrepared) return t('client_hub.prepared', '{{count}} mods are set up. The game downloads on the first start.', { count: enabledMods.length });
         if (installedInstance) return t('client_hub.ready', 'Ready, {{count}} mods included', { count: enabledMods.length });
         return t('client_hub.not_installed', 'Not installed yet. One click downloads everything you need.');
     };
@@ -526,7 +387,7 @@ function Client() {
                             : groups.map((group, index) => {
                                 const active = selectedGroup?.key === group.key;
                                 const cardVersion = active ? selectedVersion : versionForGroup(group);
-                                const installed = group.versions.some((version) => instanceByVersion[version]);
+                                const installed = group.versions.some((version) => instanceByVersion[version] && !isPreparedInstance(instanceByVersion[version]));
                                 const groupRunning = group.versions.some((version) => instanceByVersion[version] && running[instanceByVersion[version].name]);
                                 const dropName = getClientDropName(group.key);
                                 return (
@@ -632,7 +493,7 @@ function Client() {
                         </div>
                         <div className="mt-1 flex items-center gap-4 text-sm text-muted-foreground flex-wrap">
                             <span className="inline-flex items-center gap-1.5">
-                                {installedInstance ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : null}
+                                {installedInstance && !isPrepared ? <CheckCircle2 className="h-4 w-4 text-emerald-400" /> : null}
                                 {statusLine()}
                             </span>
                             <span className="inline-flex items-center gap-1.5 text-xs">
@@ -652,7 +513,7 @@ function Client() {
                                 {t('client_hub.updates', '{{count}} updates', { count: updateCount })}
                             </Button>
                         )}
-                        <Button variant="outline" onClick={() => navigate('mods')} className="h-14" title={t('client_hub.manage_mods', 'Add mods')}>
+                        <Button variant="outline" onClick={() => { requestClientProfile(selectedVersion); navigate('mods'); }} className="h-14" title={t('client_hub.manage_mods', 'Add mods')}>
                             <Puzzle className="h-4 w-4" /> {t('client_hub.mods_button', 'Mods')}
                         </Button>
                         {renderMainButton()}

@@ -22,6 +22,9 @@ import InstanceCloudPanel from '../components/cloud/InstanceCloudPanel';
 import CloudStatusBadge from '../components/cloud/CloudStatusBadge';
 import { useLuxAccount } from '../context/LuxAccountContext';
 import { useLuxSync } from '../context/LuxSyncContext';
+import { ArrowLeft, Lock, Plus } from 'lucide-react';
+import { isIncludedClientMod } from '../config/clientDefaults';
+import { isPreparedInstance } from '../utils/clientProfiles';
 import { installLuxClientMod, isLuxModFileName, isLuxModSupported, useLuxModVersions } from '../utils/luxMod';
 import LaunchTimeChip from '../components/LaunchTimeChip';
 import { useImageAccent, accentStyle } from '../utils/imageAccent';
@@ -69,7 +72,7 @@ const formatCompactNumber = (value: number) => {
     return String(num);
 };
 
-function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest, openLogs = false, onLogsOpened = undefined, openTab = null, onTabOpened = undefined, accentFromInstance = true }) {
+function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate, isGuest, openLogs = false, onLogsOpened = undefined, openTab = null, onTabOpened = undefined, accentFromInstance = true, clientProfile = false }) {
     const { t } = useTranslation();
     const isVanilla = !instance.loader || instance.loader.toLowerCase() === 'vanilla';
     const [activeTab, setActiveTab] = useState('content');
@@ -1470,15 +1473,28 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                 {/* Farbschleier aus dem Instanz-Icon */}
                 <div className="pointer-events-none absolute inset-0 bg-gradient-to-b from-primary/15 to-transparent" />
                 <div className="relative px-6 pt-4 flex items-center gap-4">
+                    {clientProfile && (
+                        <button
+                            type="button"
+                            onClick={onBack}
+                            className="shrink-0 rounded-lg border border-border bg-card/80 p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+                            title={t('client_profiles.back', 'All versions')}
+                            aria-label={t('client_profiles.back', 'All versions')}
+                        >
+                            <ArrowLeft className="h-5 w-5" />
+                        </button>
+                    )}
                     <div className="w-14 h-14 shrink-0 bg-card rounded-lg flex items-center justify-center shadow-md border border-border overflow-hidden">
                         {hasImageIcon ? (
                             <img src={instance.icon} alt="" className="w-full h-full object-cover" />
+                        ) : clientProfile ? (
+                            <img src="./icon.png" alt="" className="h-10 w-10 object-contain" />
                         ) : (
                             <span className="text-3xl">{instance.icon || '📦'}</span>
                         )}
                     </div>
                     <div className="flex-1 min-w-0">
-                        <h1 className="truncate text-xl font-bold text-foreground tracking-tight">{instance.name}</h1>
+                        <h1 className="truncate text-xl font-bold text-foreground tracking-tight">{clientProfile ? `Lux Client ${instance.version}` : instance.name}</h1>
                         <div className="mt-1 flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
                             <span className="rounded-full border border-border bg-card/70 px-2.5 py-0.5">{instance.loader || 'Vanilla'}</span>
                             <span className="font-mono">{instance.version}</span>
@@ -1548,7 +1564,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                 ) : (
                                     <>
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor"><path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM9.555 7.168A1 1 0 008 8v4a1 1 0 001.555.832l3-2a1 1 0 000-1.664l-3-2z" clipRule="evenodd" /></svg>
-                                        {t('common.play')}
+                                        {isPreparedInstance(instance) ? t('client_hub.install_and_play', 'Install & play') : t('common.play')}
                                     </>
                                 )}
                             </button>
@@ -1800,12 +1816,12 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                     <>
                                         <button
                                             onClick={() => { setContentView('search'); setLocalSearchQuery(''); }}
-                                            className={`p-2 rounded-xl border transition-all duration-300 flex items-center justify-center ${(contentView as string) === 'search' ? 'bg-primary border-primary text-black shadow-lg shadow-sm' : 'bg-muted border-border text-muted-foreground hover:text-foreground hover:bg-accent hover:border-border'}`}
+                                            className={`${clientProfile ? 'order-last gap-2 px-4 text-sm font-bold' : ''} p-2 rounded-xl border transition-all duration-300 flex items-center justify-center ${clientProfile ? 'bg-primary border-primary text-black hover:bg-primary/90' : (contentView as string) === 'search' ? 'bg-primary border-primary text-black shadow-lg shadow-sm' : 'bg-muted border-border text-muted-foreground hover:text-foreground hover:bg-accent hover:border-border'}`}
                                             title={t('instance_details.actions.add_content')}
                                         >
-                                            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            {clientProfile ? <><Plus className="h-4 w-4" />{t('client_profiles.add_mods', 'Add mods')}</> : <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={3} d="M12 4v16m8-8H4" />
-                                            </svg>
+                                            </svg>}
                                         </button>
                                         {!isVanilla && Object.keys(updates).length > 0 && (
                                             <button
@@ -1977,7 +1993,8 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                     </div>
                                 ) : (
                                     mods.filter(m => m.title?.toLowerCase().includes(localSearchQuery.toLowerCase()) || m.name?.toLowerCase().includes(localSearchQuery.toLowerCase()))
-                                        .sort((a, b) => (a.title || a.name || "").localeCompare(b.title || b.name || ""))
+                                        .sort((a, b) => Number(isLockedLuxMod(b.name)) - Number(isLockedLuxMod(a.name))
+                                            || (a.title || a.name || "").localeCompare(b.title || b.name || ""))
                                         .map(mod => (
                                             <ProjectContextMenu
                                                 key={mod.name}
@@ -1989,14 +2006,17 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                             <div className="flex items-center justify-between gap-3 px-3 py-1.5 border-b border-border/60 hover:bg-accent/60 transition-colors group">
                                                 <div className="flex min-w-0 items-center gap-3">
                                                     <RetryableListIcon
-                                                        src={mod.icon}
+                                                        src={isLockedLuxMod(mod.name) ? './icon.png' : mod.icon}
                                                         className="w-8 h-8 rounded-md bg-background object-cover"
                                                         fallback={<div className="w-8 h-8 bg-background rounded-md flex items-center justify-center text-muted-foreground font-mono text-[9px] border border-border">{t('instance.jar_label')}</div>}
                                                     />
                                                     <div className="min-w-0">
-                                                        <div className={`truncate text-sm font-semibold ${!mod.enabled ? 'text-muted-foreground line-through' : 'text-foreground'}`}>{mod.title || mod.name}</div>
+                                                        <div className={`truncate text-sm font-semibold ${!mod.enabled ? 'text-muted-foreground line-through' : 'text-foreground'}`}>{isLockedLuxMod(mod.name) ? 'Lux Client' : mod.title || mod.name}</div>
                                                         <div className="flex gap-2 text-[10px] text-muted-foreground">
                                                             <span className="bg-background px-1.5 rounded">{mod.version || 'v?'}</span>
+                                                            {clientProfile && isIncludedClientMod(mod.projectId) && (
+                                                                <span className="rounded bg-emerald-500/15 px-1.5 font-semibold text-emerald-400">{t('client_profiles.included', 'Included by Lux')}</span>
+                                                            )}
                                                             {authorChip(`mods/${mod.name}`)}
                                                             <span className="truncate opacity-50">{mod.name}</span>
                                                         </div>
@@ -2024,10 +2044,11 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                                     )}
                                                     {isLockedLuxMod(mod.name) ? (
                                                         <span
-                                                            className="rounded-lg border border-border bg-muted px-3 py-1.5 text-xs font-bold text-muted-foreground"
+                                                            className="inline-flex items-center gap-1.5 rounded-lg border border-primary/40 bg-primary/10 px-3 py-1.5 text-xs font-bold text-primary"
                                                             title={t('lux_mod.locked', 'Lux Client is part of this instance and cannot be removed.')}
                                                         >
-                                                            {t('client_mods.locked', 'Locked')}
+                                                            <Lock className="h-3.5 w-3.5" />
+                                                            {t('client_profiles.always_on', 'Always on')}
                                                         </span>
                                                     ) : (<>
                                                     <ToggleBox

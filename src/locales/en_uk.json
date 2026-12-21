@@ -1508,7 +1508,27 @@
             "installed": "Lux Client installed in {{name}}."
         }
     },
+    "client_profiles": {
+        "headline": "Your client instances",
+        "subline": "Every version is ready to go, with Lux Client and performance mods inside. Open one to add mods or switch them off.",
+        "subline_all": "Mods you add here go into every client version at once.",
+        "tab_profiles": "Instances",
+        "tab_all": "Mods for all versions",
+        "lux_inside": "Lux Client, always on",
+        "included_count": "{{count}} mods included",
+        "performance_inside": "Performance mods included",
+        "own_count": "{{count}} added by you",
+        "open": "Edit mods",
+        "back": "All versions",
+        "add_mods": "Add mods",
+        "included": "Included by Lux",
+        "always_on": "Always on",
+        "preparing": "Lux Client and the performance mods are being added...",
+        "prepare_failed": "Could not set up this version: {{error}}"
+    },
     "client_hub": {
+        "preparing": "Adding mods {{done}}/{{total}}",
+        "prepared": "{{count}} mods are set up. The game downloads on the first start.",
         "installing": "Installing {{progress}}%",
         "starting": "Starting...",
         "stop": "Stop game",

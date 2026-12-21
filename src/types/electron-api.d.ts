@@ -139,6 +139,7 @@ interface ElectronAPI {
   deleteServerMod: (serverName: string, fileName: string, type?: string) => Promise<any>;
   installMod: (data: any) => Promise<any>;
   modrinthInstall: (data: any) => Promise<any>;
+  alignClientMods: (instanceName: string) => Promise<any>;
   getLuxModInfo: (options?: { force?: boolean }) => Promise<any>;
   getLuxModStatus: (instanceName: string, options?: { force?: boolean }) => Promise<any>;
   getSkinByUuid: (uuid: string) => Promise<any>;

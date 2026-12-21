@@ -1,670 +1,244 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
+import { Boxes, CheckCircle2, Layers, Loader2, Lock, Play, Settings2 } from 'lucide-react';
 import { useNotification } from '../context/NotificationContext';
-import {
-    DEFAULT_OPEN_CLIENT_MOD_IDS,
-    sanitizeClientCustomAutoInstallModIds
-} from '../config/clientDefaults';
-import { filterInstancesForMode } from '../utils/instanceTypes';
-import { isLuxModFileName } from '../utils/luxMod';
-import { getSourceTags } from '../utils/sourceTags';
-import ProjectContextMenu from '../components/ProjectContextMenu';
+import { isIncludedClientMod } from '../config/clientDefaults';
+import ModsForAllVersions from '../components/client/ModsForAllVersions';
 import { Button } from '../components/ui/button';
+import { getClientDropName, getClientVersionArt, groupClientVersions, useVersionArt } from '../utils/clientVersionArt';
+import { isLuxModFileName } from '../utils/luxMod';
 import {
-    Search,
-    Plus,
-    Check,
-    Lock,
-    Trash2,
-    Loader2,
-    ChevronDown,
-    ChevronLeft,
-    ChevronRight,
-    Sparkles,
-    Layers,
-    Download,
-    Info,
-} from 'lucide-react';
+    isPreparedInstance,
+    loadClientVersions,
+    mapClientInstancesByVersion,
+    needsPreparing,
+    prepareClientInstance,
+    takeRequestedClientProfile,
+    usePrepareProgress
+} from '../utils/clientProfiles';
 
-type InstalledItem = {
-    key: string;
-    projectId: string | null;
-    title: string;
-    icon?: string;
-    fileName: string;
-    instanceFiles: { instanceName: string; fileName: string }[];
+type Tab = 'profiles' | 'all';
+type ModCounts = { included: number; own: number };
+
+type Props = {
+    runningInstances: Record<string, string>;
+    renderInstance: (instance: any, onBack: () => void, onInstanceUpdate: (instance: any) => void) => React.ReactNode;
 };
 
-type ProjectInfo = { title?: string; icon?: string };
-
-const PLACEHOLDER_ICON = 'https://cdn.modrinth.com/placeholder.svg';
-const compareVersionsDesc = (left: string, right: string) => right.localeCompare(left, undefined, { numeric: true, sensitivity: 'base' });
-const formatDownloads = (value: number) => {
-    if (!value) return '';
-    if (value >= 1_000_000) return `${(value / 1_000_000).toFixed(1).replace(/\.0$/, '')}M`;
-    if (value >= 1_000) return `${Math.round(value / 1_000)}k`;
-    return String(value);
+const countMods = (mods: any[]): ModCounts => {
+    const others = mods.filter((mod) => !isLuxModFileName(mod.name));
+    const included = others.filter((mod) => isIncludedClientMod(mod.projectId)).length;
+    return { included, own: others.length - included };
 };
 
-function ClientMods() {
+// The Mods page of the Client tab: one ready-made instance per Lux version. Opening one shows
+// the normal instance page, so mods, packs, worlds and settings work like in the launcher.
+function ClientMods({ runningInstances, renderInstance }: Props) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
-
-    // search
-    const [query, setQuery] = useState('');
-    const [results, setResults] = useState<any[]>([]);
-    const [loadingSearch, setLoadingSearch] = useState(false);
-    const [sortMethod, setSortMethod] = useState('relevance');
-    const [offset, setOffset] = useState(0);
-    const [totalHits, setTotalHits] = useState(0);
-    const limit = 20;
-
-    // the list of extra mods (saved in settings as openClientAutoInstallMods)
-    const [customAutoInstallMods, setCustomAutoInstallMods] = useState<string[]>([]);
-    const [projectInfo, setProjectInfo] = useState<Record<string, ProjectInfo>>({});
-    const [showDefaults, setShowDefaults] = useState(false);
-
-    // installed client versions and what is in them
-    const [instancesByVersion, setInstancesByVersion] = useState<Record<string, any[]>>({});
+    const [tab, setTab] = useState<Tab>('profiles');
     const [versions, setVersions] = useState<string[]>([]);
-    const [installedModsByVersion, setInstalledModsByVersion] = useState<Record<string, InstalledItem[]>>({});
-    const [loadingInstalled, setLoadingInstalled] = useState(true);
+    const [loading, setLoading] = useState(true);
+    const [instances, setInstances] = useState<Record<string, any>>({});
+    const [counts, setCounts] = useState<Record<string, ModCounts>>({});
+    const [openVersion, setOpenVersion] = useState(takeRequestedClientProfile);
+    const [pickedVersion, setPickedVersion] = useState<Record<string, string>>({});
+    const [starting, setStarting] = useState('');
+    const [brokenArt, setBrokenArt] = useState<Record<string, boolean>>({});
+    const progress = usePrepareProgress();
+    const art = useVersionArt();
+    const groups = useMemo(() => groupClientVersions(versions), [versions]);
 
-    const [busy, setBusy] = useState<Record<string, boolean>>({});
-    const [onlyMenuFor, setOnlyMenuFor] = useState('');
-
-    const setItemBusy = (key: string, value: boolean) => setBusy((prev) => {
-        const next = { ...prev };
-        if (value) next[key] = true;
-        else delete next[key];
-        return next;
-    });
-
-    const hydrateProjects = async (projectIds: string[]) => {
-        const missing = [...new Set(projectIds.filter(Boolean))].filter((id) => !projectInfo[id]?.title);
-        if (missing.length === 0) return;
-        const found: Record<string, ProjectInfo> = {};
-        await Promise.all(missing.map(async (projectId) => {
-            try {
-                const response = await window.electronAPI.getModrinthProject(projectId);
-                if (response?.success && response.project) {
-                    found[projectId] = { title: response.project.title, icon: response.project.icon_url };
-                }
-            } catch {
-                /* the id is shown instead */
-            }
-        }));
-        if (Object.keys(found).length > 0) setProjectInfo((prev) => ({ ...prev, ...found }));
-    };
-
-    const loadSettings = async () => {
+    const loadInstances = async () => {
         try {
-            const response = await window.electronAPI.getSettings();
-            if (!response?.success) return;
-            setCustomAutoInstallMods(sanitizeClientCustomAutoInstallModIds(response.settings?.openClientAutoInstallMods || []));
-        } catch {
-            addNotification(t('client_mods.errors.load_settings', 'Could not load client settings.'), 'error');
+            const map = mapClientInstancesByVersion(await window.electronAPI.getInstances());
+            setInstances(map);
+            const entries = await Promise.all(Object.entries(map).map(async ([version, instance]) => {
+                const response = await window.electronAPI.getMods(instance.name).catch(() => null);
+                return [version, countMods(response?.success && Array.isArray(response.mods) ? response.mods : [])] as const;
+            }));
+            setCounts(Object.fromEntries(entries));
+        } catch (error) {
+            console.error('[ClientMods] Could not load the client instances:', error);
         }
     };
 
-    const saveCustomList = async (nextIds: string[]) => {
-        const sanitized = sanitizeClientCustomAutoInstallModIds(nextIds);
+    const prepare = async (version: string) => {
         try {
-            const latest = await window.electronAPI.getSettings();
-            if (!latest?.success || !latest.settings) throw new Error('no settings');
-            const saved = await window.electronAPI.saveSettings({ ...latest.settings, openClientAutoInstallMods: sanitized });
-            if (!saved?.success) throw new Error(saved?.error || 'save failed');
-            setCustomAutoInstallMods(sanitized);
-            return true;
-        } catch {
-            addNotification(t('client_mods.errors.save_settings', 'Could not save client auto install settings.'), 'error');
-            return false;
-        }
-    };
-
-    const loadInstalled = async () => {
-        setLoadingInstalled(true);
-        try {
-            const list = await window.electronAPI.getInstances();
-            const map: Record<string, any[]> = {};
-            filterInstancesForMode(list, 'client').forEach((instance: any) => {
-                if (String(instance?.loader || '').toLowerCase() !== 'fabric') return;
-                const version = String(instance?.version || '').trim();
-                if (!version) return;
-                (map[version] = map[version] || []).push(instance);
-            });
-
-            const nextInstalled: Record<string, InstalledItem[]> = {};
-            for (const version of Object.keys(map)) {
-                const items = new Map<string, InstalledItem>();
-                for (const instance of map[version]) {
-                    const response = await window.electronAPI.getMods(instance.name);
-                    if (!response?.success || !Array.isArray(response.mods)) continue;
-                    response.mods.forEach((mod: any) => {
-                        const key = mod.projectId ? `project:${mod.projectId}` : `file:${mod.name}`;
-                        const existing = items.get(key);
-                        const fileRef = { instanceName: instance.name, fileName: mod.name };
-                        if (existing) {
-                            existing.instanceFiles.push(fileRef);
-                            return;
-                        }
-                        items.set(key, {
-                            key,
-                            projectId: mod.projectId || null,
-                            title: mod.title || String(mod.name || '').replace(/\.jar(\.disabled)?$/i, ''),
-                            icon: mod.icon,
-                            fileName: mod.name,
-                            instanceFiles: [fileRef]
-                        });
-                    });
-                }
-                nextInstalled[version] = [...items.values()];
-            }
-
-            setInstancesByVersion(map);
-            setVersions(Object.keys(map).sort(compareVersionsDesc));
-            setInstalledModsByVersion(nextInstalled);
-            return { map, nextInstalled };
-        } catch {
-            addNotification(t('client_mods.errors.load_installed', 'Could not load installed client mods.'), 'error');
+            return await prepareClientInstance(version);
+        } catch (error: any) {
+            addNotification(t('client_profiles.prepare_failed', 'Could not set up this version: {{error}}', { error: error.message }), 'error');
             return null;
         } finally {
-            setLoadingInstalled(false);
-        }
-    };
-
-    const executeSearch = async (targetOffset = offset) => {
-        setLoadingSearch(true);
-        try {
-            const response = await window.electronAPI.searchModrinth(query, [['categories:fabric']], {
-                offset: targetOffset,
-                limit,
-                index: sortMethod,
-                projectType: 'mod',
-                includeCurseforge: true
-            });
-            if (response?.success) {
-                setResults(response.results || []);
-                setTotalHits(response.total_hits || 0);
-            } else {
-                setResults([]);
-                setTotalHits(0);
-                addNotification(t('client_mods.errors.search', 'Search failed.'), 'error');
-            }
-        } catch {
-            setResults([]);
-            setTotalHits(0);
-            addNotification(t('client_mods.errors.search', 'Search failed.'), 'error');
-        } finally {
-            setLoadingSearch(false);
-        }
-    };
-
-    // Puts one mod into every client instance of the given versions; versions it does not exist for are skipped.
-    const installIntoVersions = async (projectId: string, title: string, targetVersions: string[], fallbackCurseForgeProjectId: string | null = null) => {
-        let installed = 0;
-        const missing: string[] = [];
-        let failed = 0;
-
-        for (const version of targetVersions) {
-            const already = new Set((installedModsByVersion[version] || [])
-                .find((item) => item.projectId === projectId)?.instanceFiles.map((file) => file.instanceName) || []);
-            const pending = (instancesByVersion[version] || []).filter((instance) => !already.has(instance.name));
-            if (pending.length === 0) continue;
-
-            const versionsResponse = await window.electronAPI.getModVersions(projectId, ['fabric'], [version], fallbackCurseForgeProjectId);
-            const target = versionsResponse?.success && Array.isArray(versionsResponse.versions) ? versionsResponse.versions[0] : null;
-            const file = target?.files?.find((entry: any) => entry.primary) || target?.files?.[0];
-            if (!file) {
-                missing.push(version);
-                continue;
-            }
-
-            for (const instance of pending) {
-                const response = await window.electronAPI.installMod({
-                    instanceName: instance.name,
-                    projectId: target.project_id || projectId,
-                    fallbackCurseForgeProjectId,
-                    versionId: target.id,
-                    filename: file.filename,
-                    url: file.url,
-                    projectType: 'mod'
-                });
-                if (response?.success) installed += 1;
-                else failed += 1;
-            }
-        }
-
-        if (missing.length > 0) {
-            addNotification(t('client_mods.not_for_versions', '{{title}} does not exist for {{versions}}, skipped there.', { title, versions: missing.join(', ') }), 'warning');
-        }
-        if (failed > 0) {
-            addNotification(t('client_mods.install_failed_count', '{{count}} installation(s) failed.', { count: failed }), 'error');
-        }
-        return { installed, missing, failed };
-    };
-
-    const handleAdd = async (project: any) => {
-        const projectId = project.project_id;
-        if (!projectId) return;
-        const title = project.title || project.slug || projectId;
-        setItemBusy(projectId, true);
-        try {
-            if (!customAutoInstallMods.includes(projectId) && !DEFAULT_OPEN_CLIENT_MOD_IDS.includes(projectId)) {
-                const saved = await saveCustomList([...customAutoInstallMods, projectId]);
-                if (!saved) return;
-            }
-            setProjectInfo((prev) => ({ ...prev, [projectId]: { title, icon: project.icon_url } }));
-            await installIntoVersions(projectId, title, versions, project.curseforge_project_id || null);
-            await loadInstalled();
-            addNotification(t('client_mods.added', '{{title}} is now part of your client.', { title }), 'success');
-        } catch {
-            addNotification(t('client_mods.errors.install', 'Installation failed.'), 'error');
-        } finally {
-            setItemBusy(projectId, false);
-        }
-    };
-
-    const handleAddOnly = async (project: any, version: string) => {
-        const projectId = project.project_id;
-        if (!projectId) return;
-        const title = project.title || project.slug || projectId;
-        setOnlyMenuFor('');
-        setItemBusy(projectId, true);
-        try {
-            const result = await installIntoVersions(projectId, title, [version], project.curseforge_project_id || null);
-            await loadInstalled();
-            if (result.installed > 0) {
-                addNotification(t('client_mods.added_only', '{{title}} added to {{version}} only.', { title, version }), 'success');
-            }
-        } finally {
-            setItemBusy(projectId, false);
-        }
-    };
-
-    const deleteFiles = async (files: { instanceName: string; fileName: string }[]) => {
-        let failed = 0;
-        for (const file of files) {
-            const response = await window.electronAPI.deleteMod(file.instanceName, file.fileName, 'mod');
-            if (!response?.success) failed += 1;
-        }
-        return failed;
-    };
-
-    // Removing an extra mod takes it off the list and out of every client version.
-    const handleRemoveExtra = async (projectId: string) => {
-        setItemBusy(projectId, true);
-        try {
-            const saved = await saveCustomList(customAutoInstallMods.filter((id) => id !== projectId));
-            if (!saved) return;
-            const files = Object.values(installedModsByVersion)
-                .flatMap((items) => items.filter((item) => item.projectId === projectId))
-                .flatMap((item) => item.instanceFiles);
-            const failed = await deleteFiles(files);
-            await loadInstalled();
-            addNotification(
-                failed > 0
-                    ? t('client_mods.errors.remove_installed', 'Could not remove this mod.')
-                    : t('client_mods.removed', 'Removed from your client.'),
-                failed > 0 ? 'warning' : 'success'
-            );
-        } finally {
-            setItemBusy(projectId, false);
-        }
-    };
-
-    const handleRemoveSingle = async (entry: { key: string; files: { instanceName: string; fileName: string }[] }) => {
-        setItemBusy(entry.key, true);
-        try {
-            const failed = await deleteFiles(entry.files);
-            await loadInstalled();
-            if (failed > 0) addNotification(t('client_mods.errors.remove_installed', 'Could not remove this mod.'), 'warning');
-        } finally {
-            setItemBusy(entry.key, false);
+            await loadInstances();
         }
     };
 
     useEffect(() => {
-        void loadSettings();
-        void loadInstalled();
+        void Promise.all([loadClientVersions().then(setVersions).catch(() => {}), loadInstances()]).finally(() => setLoading(false));
+
+        return window.electronAPI.onInstanceStatus?.(({ status }: any) => {
+            if (['stopped', 'ready', 'deleted', 'error', 'running'].includes(status)) void loadInstances();
+        });
     }, []);
 
+    // Opening a version that has no instance yet sets it up; a failed attempt goes back to the list.
     useEffect(() => {
-        void executeSearch(offset);
-    }, [offset, sortMethod]);
+        if (!openVersion || loading || !needsPreparing(instances[openVersion])) return;
+        void prepare(openVersion).then((instance) => {
+            if (!instance) setOpenVersion('');
+        });
+    }, [openVersion, loading]);
 
-    useEffect(() => {
-        void hydrateProjects([...DEFAULT_OPEN_CLIENT_MOD_IDS, ...customAutoInstallMods]);
-    }, [customAutoInstallMods]);
-
-    useEffect(() => {
-        if (!onlyMenuFor) return undefined;
-        const close = () => setOnlyMenuFor('');
-        window.addEventListener('click', close);
-        return () => window.removeEventListener('click', close);
-    }, [onlyMenuFor]);
-
-    // Which versions a project is installed in.
-    const versionsWith = (projectId: string) => versions.filter((version) => (installedModsByVersion[version] || []).some((item) => item.projectId === projectId));
-
-    const iconFor = (projectId: string) => {
-        if (projectInfo[projectId]?.icon) return projectInfo[projectId].icon;
-        for (const version of versions) {
-            const found = (installedModsByVersion[version] || []).find((item) => item.projectId === projectId && item.icon);
-            if (found) return found.icon;
+    const play = async (version: string) => {
+        if (starting) return;
+        setStarting(version);
+        try {
+            const existing = instances[version];
+            const instance = needsPreparing(existing) ? await prepare(version) : existing;
+            if (!instance) return;
+            const result = await window.electronAPI.launchGame(instance.name);
+            if (!result?.success && !result?.modIssues) {
+                addNotification(t('client_page.errors.play', 'Could not start client: {{error}}', { error: result?.error || 'unknown error' }), 'error');
+            }
+        } catch (error: any) {
+            addNotification(t('client_page.errors.play', 'Could not start client: {{error}}', { error: error.message }), 'error');
+        } finally {
+            setStarting('');
         }
-        return PLACEHOLDER_ICON;
     };
 
-    // Mods that sit in only some versions and are neither Lux, a standard mod nor on the extra list.
-    const singleVersionMods = useMemo(() => {
-        const map = new Map<string, { key: string; title: string; icon?: string; versions: string[]; files: { instanceName: string; fileName: string }[] }>();
-        for (const version of versions) {
-            for (const item of installedModsByVersion[version] || []) {
-                if (isLuxModFileName(item.fileName)) continue;
-                if (item.projectId && (DEFAULT_OPEN_CLIENT_MOD_IDS.includes(item.projectId) || customAutoInstallMods.includes(item.projectId))) continue;
-                const entry = map.get(item.key) || { key: item.key, title: item.title, icon: item.icon, versions: [], files: [] };
-                entry.versions.push(version);
-                entry.files.push(...item.instanceFiles);
-                map.set(item.key, entry);
-            }
-        }
-        return [...map.values()].sort((left, right) => left.title.localeCompare(right.title));
-    }, [versions, installedModsByVersion, customAutoInstallMods]);
+    const closeProfile = () => {
+        setOpenVersion('');
+        void loadInstances();
+    };
 
-    const maxPage = Math.max(1, Math.ceil(totalHits / limit));
-    const currentPage = Math.floor(offset / limit) + 1;
-
-    const renderVersionChips = (projectId: string) => {
-        if (versions.length === 0) {
-            return <span className="text-xs text-muted-foreground">{t('client_mods.comes_with_install', 'Gets installed with your first version')}</span>;
+    if (openVersion) {
+        const instance = instances[openVersion];
+        const preparing = progress[openVersion];
+        if (instance && !preparing) {
+            return <>{renderInstance(instance, closeProfile, (updated) => setInstances((prev) => ({ ...prev, [openVersion]: updated })))}</>;
         }
-        const inside = versionsWith(projectId);
         return (
-            <div className="flex flex-wrap gap-1">
-                {versions.map((version) => {
-                    const has = inside.includes(version);
-                    return (
-                        <span
-                            key={version}
-                            title={has ? t('client_mods.in_version', 'Installed in {{version}}', { version }) : t('client_mods.not_in_version', 'Not available for {{version}}', { version })}
-                            className={`inline-flex items-center gap-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold ${has ? 'bg-emerald-500/15 text-emerald-400' : 'bg-muted text-muted-foreground line-through'}`}
-                        >
-                            {has && <Check className="h-2.5 w-2.5" />}
-                            {version}
-                        </span>
-                    );
-                })}
+            <div className="flex h-full flex-col items-center justify-center gap-4 px-8 text-center">
+                <img src="./icon.png" alt="" className="h-16 w-16 object-contain" />
+                <h2 className="text-2xl font-extrabold text-foreground">Lux Client {openVersion}</h2>
+                <p className="text-sm text-muted-foreground">{t('client_profiles.preparing', 'Lux Client and the performance mods are being added...')}</p>
+                <div className="h-1.5 w-72 overflow-hidden rounded-full bg-muted">
+                    <div className="h-full bg-primary transition-all" style={{ width: `${preparing ? Math.max(4, Math.round((preparing.done / preparing.total) * 100)) : 4}%` }} />
+                </div>
+                <Button variant="ghost" onClick={closeProfile}>{t('client_profiles.back', 'All versions')}</Button>
             </div>
+        );
+    }
+
+    const versionForGroup = (group: { key: string; versions: string[] }) => pickedVersion[group.key]
+        || group.versions.find((version) => instances[version] && !isPreparedInstance(instances[version]))
+        || group.versions.find((version) => instances[version])
+        || group.versions[0];
+
+    const renderCard = (group: { key: string; versions: string[] }) => {
+        const version = versionForGroup(group);
+        const instance = instances[version];
+        const count = counts[version];
+        const status = instance ? runningInstances[instance.name] : undefined;
+        const busy = starting === version || Boolean(progress[version]) || status === 'launching' || status === 'installing';
+        const downloaded = instance && !isPreparedInstance(instance);
+        const image = getClientVersionArt(group, art);
+
+        return (
+            <article key={group.key} data-profile={group.key} className="flex flex-col overflow-hidden rounded-2xl border border-border bg-card/60 transition-colors hover:border-primary/50">
+                <button type="button" onClick={() => setOpenVersion(version)} className="group relative block h-32 overflow-hidden text-left outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary">
+                    {image && !brokenArt[image]
+                        ? <img src={image} alt="" draggable={false} onError={() => setBrokenArt((prev) => ({ ...prev, [image]: true }))} className="absolute inset-0 h-full w-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                        : <div className="absolute inset-0 bg-gradient-to-br from-primary/40 via-card to-background" />}
+                    <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/30 to-transparent" />
+                    {downloaded && (
+                        <span className="absolute right-3 top-3 inline-flex items-center gap-1 rounded-full bg-black/55 px-2.5 py-1 text-[11px] font-semibold text-emerald-300 backdrop-blur">
+                            <CheckCircle2 className="h-3.5 w-3.5" />{status === 'running' ? t('client_hub.running', 'Running') : t('client_hub.installed', 'Installed')}
+                        </span>
+                    )}
+                    <div className="absolute bottom-3 left-4">
+                        <div className="text-[10px] font-bold uppercase tracking-[0.2em] text-white/70">{getClientDropName(group.key) || 'Minecraft'}</div>
+                        <div className="text-2xl font-black tracking-tight text-white">Lux {version}</div>
+                    </div>
+                </button>
+
+                <div className="flex flex-1 flex-col gap-2 p-4">
+                    {group.versions.length > 1 && (
+                        <div className="flex gap-1">
+                            {group.versions.map((entry) => (
+                                <button key={entry} type="button" onClick={() => setPickedVersion((prev) => ({ ...prev, [group.key]: entry }))}
+                                    className={`h-6 rounded-md border px-2 text-[11px] font-semibold ${entry === version ? 'border-primary/50 bg-primary/15 text-primary' : 'border-border text-muted-foreground hover:text-foreground'}`}>
+                                    {entry}
+                                </button>
+                            ))}
+                        </div>
+                    )}
+                    <div className="flex items-center gap-2 text-sm text-foreground">
+                        <Lock className="h-4 w-4 shrink-0 text-primary" />{t('client_profiles.lux_inside', 'Lux Client, always on')}
+                    </div>
+                    <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                        <Layers className="h-4 w-4 shrink-0" />
+                        {count
+                            ? t('client_profiles.included_count', '{{count}} mods included', { count: count.included })
+                            : t('client_profiles.performance_inside', 'Performance mods included')}
+                    </div>
+                    {count && count.own > 0 && (
+                        <div className="flex items-center gap-2 text-sm text-muted-foreground">
+                            <Boxes className="h-4 w-4 shrink-0" />{t('client_profiles.own_count', '{{count}} added by you', { count: count.own })}
+                        </div>
+                    )}
+                    <div className="mt-auto flex gap-2 pt-2">
+                        <Button className="flex-1" onClick={() => setOpenVersion(version)}>
+                            <Settings2 className="h-4 w-4" />{t('client_profiles.open', 'Edit mods')}
+                        </Button>
+                        <Button variant="outline" size="icon" disabled={busy || Boolean(starting) || status === 'running'} onClick={() => play(version)}
+                            title={downloaded ? t('client_hub.play', 'Play') : t('client_hub.install_and_play', 'Install & play')}
+                            aria-label={downloaded ? t('client_hub.play', 'Play') : t('client_hub.install_and_play', 'Install & play')}>
+                            {busy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Play className="h-4 w-4 fill-current" />}
+                        </Button>
+                    </div>
+                </div>
+            </article>
         );
     };
 
-    const sectionTitle = (icon: React.ReactNode, title: string, hint?: string) => (
-        <div className="mb-2">
-            <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-widest text-muted-foreground">
-                {icon} {title}
-            </div>
-            {hint && <p className="text-xs text-muted-foreground mt-0.5">{hint}</p>}
-        </div>
+    const tabButton = (id: Tab, label: string) => (
+        <button type="button" role="tab" aria-selected={tab === id} onClick={() => setTab(id)}
+            className={`rounded-lg px-4 py-2 text-sm font-semibold transition-colors ${tab === id ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground'}`}>
+            {label}
+        </button>
     );
 
     return (
         <div className="h-full overflow-y-auto custom-scrollbar">
-            <div className="px-8 pt-10 pb-10 max-w-7xl mx-auto">
-                {/* headline + how it works */}
-                <div className="text-xs font-bold uppercase tracking-[0.25em] text-primary">Lux Client</div>
-                <h1 className="mt-3 text-5xl font-black tracking-tight text-foreground">{t('client_mods.headline', 'Mods for your client')}</h1>
-                <p className="mt-3 text-base text-muted-foreground max-w-2xl">
-                    {t('client_mods.subline', 'Choose extra mods that should always be there when you play Lux Client.')}
-                </p>
-
-                <div className="mt-6 grid grid-cols-1 md:grid-cols-3 gap-3">
-                    {[
-                        { n: 1, icon: <Search className="h-5 w-5" />, title: t('client_mods.step1_title', 'Find a mod'), text: t('client_mods.step1_text', 'Search on the right, e.g. "Zoom" or "Minimap".') },
-                        { n: 2, icon: <Plus className="h-5 w-5" />, title: t('client_mods.step2_title', 'Click Add'), text: t('client_mods.step2_text', 'It goes into all your client versions at once.') },
-                        { n: 3, icon: <Sparkles className="h-5 w-5" />, title: t('client_mods.step3_title', 'Just play'), text: t('client_mods.step3_text', 'New versions get it automatically. Versions the mod does not exist for are skipped.') },
-                    ].map((step) => (
-                        <div key={step.n} className="flex gap-3 rounded-xl border border-border bg-card/50 p-4">
-                            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-primary/15 text-primary">{step.icon}</div>
-                            <div>
-                                <div className="text-sm font-bold text-foreground">{step.n}. {step.title}</div>
-                                <div className="text-xs text-muted-foreground mt-0.5">{step.text}</div>
-                            </div>
-                        </div>
-                    ))}
+            <div className="mx-auto max-w-7xl px-8 pb-10 pt-10">
+                <div className="flex flex-wrap items-end justify-between gap-6">
+                    <div>
+                        <h1 className="text-4xl font-black tracking-tight text-foreground">
+                            {tab === 'profiles' ? t('client_profiles.headline', 'Your client instances') : t('client_profiles.tab_all', 'Mods for all versions')}
+                        </h1>
+                        <p className="mt-2 max-w-2xl text-base text-muted-foreground">
+                            {tab === 'profiles'
+                                ? t('client_profiles.subline', 'Every version is ready to go, with Lux Client and performance mods inside. Open one to add mods or switch them off.')
+                                : t('client_profiles.subline_all', 'Mods you add here go into every client version at once.')}
+                        </p>
+                    </div>
+                    <div role="tablist" className="flex gap-1 rounded-xl border border-border bg-muted/50 p-1">
+                        {tabButton('profiles', t('client_profiles.tab_profiles', 'Instances'))}
+                        {tabButton('all', t('client_profiles.tab_all', 'Mods for all versions'))}
+                    </div>
                 </div>
 
-                <div className="mt-8 grid grid-cols-1 xl:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] gap-6 items-start">
-                    {/* what is in the client */}
-                    <section className="rounded-2xl border border-border bg-card/40 p-5">
-                        <h2 className="text-xl font-extrabold text-foreground">{t('client_mods.your_client', 'In your client')}</h2>
-                        <p className="text-xs text-muted-foreground mt-1">
-                            {versions.length > 0
-                                ? t('client_mods.installed_versions', 'Installed versions: {{versions}}', { versions: versions.join(', ') })
-                                : t('client_mods.no_versions_yet', 'No version installed yet. Everything here gets installed with your first one.')}
-                        </p>
-
-                        {/* always included */}
-                        <div className="mt-5">
-                            {sectionTitle(<Lock className="h-3.5 w-3.5" />, t('client_mods.always_title', 'Always included'))}
-                            <div className="flex items-center gap-3 rounded-xl border border-primary/30 bg-primary/10 px-3 py-2.5">
-                                <img src="./icon.png" alt="" className="h-9 w-9 rounded-lg object-contain" />
-                                <div className="min-w-0 flex-1">
-                                    <div className="text-sm font-bold text-foreground">Lux Client</div>
-                                    <div className="text-xs text-muted-foreground">{t('client_mods.lux_desc', 'Cosmetics, menu and features. Cannot be removed.')}</div>
-                                </div>
-                                <Lock className="h-4 w-4 text-primary" />
-                            </div>
-                            <button
-                                type="button"
-                                onClick={() => setShowDefaults((value) => !value)}
-                                className="mt-2 w-full flex items-center gap-3 rounded-xl border border-border bg-muted/30 px-3 py-2.5 text-left hover:bg-muted/50 transition"
-                            >
-                                <div className="flex h-9 w-9 items-center justify-center rounded-lg bg-muted text-muted-foreground"><Layers className="h-4 w-4" /></div>
-                                <div className="min-w-0 flex-1">
-                                    <div className="text-sm font-bold text-foreground">
-                                        {t('client_mods.standard_title', '{{count}} standard mods', { count: DEFAULT_OPEN_CLIENT_MOD_IDS.length })}
-                                    </div>
-                                    <div className="text-xs text-muted-foreground">{t('client_mods.standard_desc', 'For more FPS and fewer problems. Set up by Lux.')}</div>
-                                </div>
-                                <ChevronDown className={`h-4 w-4 text-muted-foreground transition ${showDefaults ? 'rotate-180' : ''}`} />
-                            </button>
-                            {showDefaults && (
-                                <div className="mt-2 flex flex-wrap gap-1.5 pl-1">
-                                    {DEFAULT_OPEN_CLIENT_MOD_IDS.map((projectId) => (
-                                        <span key={projectId} className="inline-flex items-center gap-1.5 rounded-md bg-muted/50 px-2 py-1 text-xs">
-                                            <img src={iconFor(projectId)} alt="" className="h-3.5 w-3.5 rounded-sm" />
-                                            {projectInfo[projectId]?.title || projectId}
-                                        </span>
-                                    ))}
-                                </div>
-                            )}
+                <div className="mt-8">
+                    {tab === 'all' ? <ModsForAllVersions /> : (
+                        <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4">
+                            {loading && groups.length === 0
+                                ? Array.from({ length: 7 }).map((_, index) => <div key={index} className="h-72 animate-pulse rounded-2xl bg-muted/40" />)
+                                : groups.map(renderCard)}
                         </div>
-
-                        {/* the user's extras */}
-                        <div className="mt-6">
-                            {sectionTitle(<Plus className="h-3.5 w-3.5" />, t('client_mods.extras_title', 'Your extra mods ({{count}})', { count: customAutoInstallMods.length }),
-                                t('client_mods.extras_hint', 'Go into every version. Green = installed there, crossed out = mod does not exist for that version.'))}
-                            {customAutoInstallMods.length === 0 ? (
-                                <div className="rounded-xl border border-dashed border-border px-4 py-6 text-center text-sm text-muted-foreground">
-                                    {t('client_mods.extras_empty', 'None yet. Search for a mod and click Add.')}
-                                </div>
-                            ) : (
-                                <div className="space-y-2">
-                                    {customAutoInstallMods.map((projectId) => (
-                                        <div key={projectId} className="flex items-center gap-3 rounded-xl border border-border bg-background/40 px-3 py-2.5">
-                                            <img src={iconFor(projectId)} alt="" className="h-9 w-9 rounded-lg object-cover bg-muted" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="text-sm font-bold text-foreground truncate">{projectInfo[projectId]?.title || projectId}</div>
-                                                <div className="mt-1">{loadingInstalled ? <Loader2 className="h-3 w-3 animate-spin text-muted-foreground" /> : renderVersionChips(projectId)}</div>
-                                            </div>
-                                            <Button
-                                                size="sm"
-                                                variant="ghost"
-                                                disabled={busy[projectId]}
-                                                onClick={() => handleRemoveExtra(projectId)}
-                                                className="text-muted-foreground hover:text-red-400"
-                                                title={t('client_mods.remove_everywhere', 'Remove from all versions')}
-                                            >
-                                                {busy[projectId] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                                            </Button>
-                                        </div>
-                                    ))}
-                                </div>
-                            )}
-                        </div>
-
-                        {/* mods in single versions only */}
-                        {singleVersionMods.length > 0 && (
-                            <div className="mt-6">
-                                {sectionTitle(<Info className="h-3.5 w-3.5" />, t('client_mods.single_title', 'Only in some versions'),
-                                    t('client_mods.single_hint', 'Added for one version only. They do not go into new versions.'))}
-                                <div className="space-y-2">
-                                    {singleVersionMods.map((entry) => (
-                                        <div key={entry.key} className="flex items-center gap-3 rounded-xl border border-border bg-background/40 px-3 py-2">
-                                            <img src={entry.icon || PLACEHOLDER_ICON} alt="" className="h-8 w-8 rounded-lg object-cover bg-muted" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="text-sm font-semibold text-foreground truncate">{entry.title}</div>
-                                                <div className="text-[11px] text-muted-foreground">{entry.versions.join(', ')}</div>
-                                            </div>
-                                            <Button size="sm" variant="ghost" disabled={busy[entry.key]} onClick={() => handleRemoveSingle(entry)} className="text-muted-foreground hover:text-red-400">
-                                                {busy[entry.key] ? <Loader2 className="h-4 w-4 animate-spin" /> : <Trash2 className="h-4 w-4" />}
-                                            </Button>
-                                        </div>
-                                    ))}
-                                </div>
-                            </div>
-                        )}
-                    </section>
-
-                    {/* find mods */}
-                    <section className="rounded-2xl border border-border bg-card/40 p-5">
-                        <h2 className="text-xl font-extrabold text-foreground">{t('client_mods.find_title', 'Find mods')}</h2>
-                        <form
-                            onSubmit={(event) => {
-                                event.preventDefault();
-                                setOffset(0);
-                                void executeSearch(0);
-                            }}
-                            className="mt-3 flex gap-2"
-                        >
-                            <div className="relative flex-1">
-                                <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-                                <input
-                                    type="text"
-                                    value={query}
-                                    onChange={(event) => setQuery(event.target.value)}
-                                    placeholder={t('client_mods.search_placeholder', 'Search Fabric mods...')}
-                                    className="w-full h-11 bg-muted border border-border rounded-xl pl-9 pr-3 text-sm text-foreground focus:outline-none focus:border-primary/60"
-                                />
-                            </div>
-                            <select
-                                value={sortMethod}
-                                onChange={(event) => {
-                                    setSortMethod(event.target.value);
-                                    setOffset(0);
-                                }}
-                                className="h-11 bg-muted border border-border rounded-xl px-3 text-sm text-foreground focus:outline-none focus:border-primary/60"
-                            >
-                                <option value="relevance">{t('search.relevance', 'Relevance')}</option>
-                                <option value="downloads">{t('search.downloads', 'Downloads')}</option>
-                                <option value="newest">{t('search.newest', 'Newest')}</option>
-                                <option value="updated">{t('search.updated', 'Updated')}</option>
-                            </select>
-                            <Button type="submit" className="h-11 px-5">{t('search.search_btn', 'Search')}</Button>
-                        </form>
-
-                        <div className="mt-4 space-y-2 min-h-[200px]">
-                            {loadingSearch ? (
-                                <div className="flex justify-center py-16"><Loader2 className="h-7 w-7 animate-spin text-primary" /></div>
-                            ) : results.length === 0 ? (
-                                <div className="py-16 text-center text-sm text-muted-foreground">{t('client_mods.no_results', 'No mods found.')}</div>
-                            ) : results.map((result) => {
-                                const projectId = result.project_id;
-                                const isStandard = DEFAULT_OPEN_CLIENT_MOD_IDS.includes(projectId);
-                                const isExtra = customAutoInstallMods.includes(projectId);
-                                const isBusy = Boolean(projectId && busy[projectId]);
-                                return (
-                                    <ProjectContextMenu key={projectId || result.slug} project={result}>
-                                        <div className="flex items-center gap-3 rounded-xl border border-border bg-background/40 p-3 hover:border-primary/40 transition">
-                                            <img src={result.icon_url || PLACEHOLDER_ICON} alt="" className="h-12 w-12 rounded-lg bg-muted object-cover" />
-                                            <div className="min-w-0 flex-1">
-                                                <div className="flex items-center gap-2">
-                                                    <span className="font-bold text-foreground truncate">{result.title}</span>
-                                                    {getSourceTags(result.source, result.sources).map((tag) => (
-                                                        <span key={tag} className="text-[10px] uppercase tracking-wide text-muted-foreground">{tag}</span>
-                                                    ))}
-                                                </div>
-                                                <div className="text-xs text-muted-foreground line-clamp-1">{result.description}</div>
-                                                {result.downloads > 0 && (
-                                                    <div className="mt-0.5 inline-flex items-center gap-1 text-[11px] text-muted-foreground">
-                                                        <Download className="h-3 w-3" /> {formatDownloads(result.downloads)}
-                                                    </div>
-                                                )}
-                                            </div>
-                                            {isStandard || isExtra ? (
-                                                <span className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500/15 px-3 h-9 text-sm font-semibold text-emerald-400">
-                                                    <Check className="h-4 w-4" />
-                                                    {isStandard ? t('client_mods.is_standard', 'Already included') : t('client_mods.is_added', 'Added')}
-                                                </span>
-                                            ) : (
-                                                <div className="relative flex">
-                                                    <Button
-                                                        size="sm"
-                                                        disabled={isBusy || !projectId}
-                                                        onClick={() => handleAdd(result)}
-                                                        className={`h-9 ${versions.length > 0 ? 'rounded-r-none' : ''}`}
-                                                    >
-                                                        {isBusy ? <Loader2 className="h-4 w-4 animate-spin" /> : <Plus className="h-4 w-4" />}
-                                                        {t('client_mods.add', 'Add')}
-                                                    </Button>
-                                                    {versions.length > 0 && (
-                                                        <Button
-                                                            size="sm"
-                                                            disabled={isBusy || !projectId}
-                                                            onClick={(event) => {
-                                                                event.stopPropagation();
-                                                                setOnlyMenuFor(onlyMenuFor === projectId ? '' : projectId);
-                                                            }}
-                                                            className="h-9 rounded-l-none border-l border-black/20 px-2"
-                                                            title={t('client_mods.only_one', 'Add to one version only')}
-                                                        >
-                                                            <ChevronDown className="h-4 w-4" />
-                                                        </Button>
-                                                    )}
-                                                    {onlyMenuFor === projectId && (
-                                                        <div className="absolute right-0 top-10 z-20 w-56 rounded-xl border border-border bg-popover p-1 shadow-xl" onClick={(event) => event.stopPropagation()}>
-                                                            <div className="px-3 py-2 text-[11px] text-muted-foreground">{t('client_mods.only_one', 'Add to one version only')}</div>
-                                                            {versions.map((version) => (
-                                                                <button
-                                                                    key={version}
-                                                                    type="button"
-                                                                    onClick={() => handleAddOnly(result, version)}
-                                                                    className="w-full rounded-lg px-3 py-2 text-left text-sm hover:bg-muted"
-                                                                >
-                                                                    {t('client_mods.only_version', 'Only {{version}}', { version })}
-                                                                </button>
-                                                            ))}
-                                                        </div>
-                                                    )}
-                                                </div>
-                                            )}
-                                        </div>
-                                    </ProjectContextMenu>
-                                );
-                            })}
-                        </div>
-
-                        <div className="mt-4 pt-3 border-t border-border flex items-center justify-between">
-                            <Button size="sm" variant="ghost" onClick={() => setOffset((prev) => Math.max(0, prev - limit))} disabled={offset === 0 || loadingSearch}>
-                                <ChevronLeft className="h-4 w-4" /> {t('instance_details.search.previous', 'Previous')}
-                            </Button>
-                            <span className="text-xs text-muted-foreground font-semibold">{currentPage} / {maxPage}</span>
-                            <Button size="sm" variant="ghost" onClick={() => setOffset((prev) => prev + limit)} disabled={offset + limit >= totalHits || loadingSearch}>
-                                {t('instance_details.search.next', 'Next')} <ChevronRight className="h-4 w-4" />
-                            </Button>
-                        </div>
-                    </section>
+                    )}
                 </div>
             </div>
         </div>

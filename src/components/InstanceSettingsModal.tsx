@@ -6,6 +6,7 @@ import ReinstallModal from './ReinstallModal';
 import ConfirmationModal from './ConfirmationModal';
 import Dropdown from './Dropdown';
 import ToggleBox from './ToggleBox';
+import { isOpenClientInstance } from '../utils/instanceTypes';
 
 const JAVA_PROFILE_OPTIONS = [
     { id: 'performance', label: "Performance (Aikar's Flags)" },
@@ -49,6 +50,8 @@ const findIgnoredJvmArgs = (raw: string): string[] => {
 function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDelete, initialTab = 'general' }: any) {
     const { t } = useTranslation();
     const { addNotification } = useNotification();
+    // Name, Minecraft version and loader of the client tab's instances are fixed.
+    const isClientInstance = isOpenClientInstance(instance);
     const animationsEnabled = useAnimationsEnabled();
     const [activeTab, setActiveTab] = useState(initialTab || 'general');
     const [config, setConfig] = useState({ ...instance });
@@ -297,7 +300,7 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
                         <div className="text-xl font-bold mb-4 px-2 truncate" title={instance.name}>{instance.name}</div>
 
                         <SettingsTab label={t('instance_settings.tabs.general')} id="general" active={activeTab} onClick={setActiveTab} icon="info" />
-                        <SettingsTab label={t('instance_settings.tabs.installation')} id="installation" active={activeTab} onClick={setActiveTab} icon="build" />
+                        {!isClientInstance && <SettingsTab label={t('instance_settings.tabs.installation')} id="installation" active={activeTab} onClick={setActiveTab} icon="build" />}
                         <SettingsTab label={t('instance_settings.tabs.window')} id="window" active={activeTab} onClick={setActiveTab} icon="desktop_windows" />
                         <SettingsTab label={t('instance_settings.tabs.java')} id="java" active={activeTab} onClick={setActiveTab} icon="memory" />
                         <SettingsTab label={t('instance_settings.tabs.hooks')} id="hooks" active={activeTab} onClick={setActiveTab} icon="code" />
@@ -363,7 +366,7 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
                                         <span className="text-[10px] text-muted-foreground font-bold uppercase tracking-widest">{t('instance_settings.general.icon_label')}</span>
                                     </div>
 
-                                    <div className="space-y-2">
+                                    {!isClientInstance && <div className="space-y-2">
                                         <label className="text-sm font-bold text-muted-foreground">{t('instance_settings.general.name_label')}</label>
                                         <input
                                             type="text"
@@ -375,7 +378,7 @@ function InstanceSettingsModal({ instance, instanceStatus, onClose, onSave, onDe
                                         {isInstanceBusy && (
                                             <p className="text-xs text-amber-400">{t('instance_settings.busy_hint', 'While the instance is starting/running, save and rename are disabled.')}</p>
                                         )}
-                                    </div>
+                                    </div>}
                                 </div>
                             )}
 
