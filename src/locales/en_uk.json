@@ -585,7 +585,7 @@
         "privacy": {
             "title": "Privacy",
             "analytics_toggle": "Share anonymous usage data",
-            "analytics_toggle_desc": "Lets Lux Launcher count active players and downloads (e.g. whether you're currently playing, and what you download). Turn this off to stop sending that data entirely."
+            "analytics_toggle_desc": "Lets Lux Launcher count active players and downloads (e.g. whether you're currently playing, and what you download). Turn this off to stop sending that data entirely. This also applies to the Lux Client: with your Minecraft account you are no longer counted there either, even when you play without the launcher."
         },
         "java": {
             "title": "Java Runtime",
