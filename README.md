@@ -2,176 +2,151 @@
 
   <img src="resources/icon.png" alt="Lux Logo" width="128" />
 
-  <h1><strong>Lux</strong></h1>
+  <h1><strong>Lux Launcher</strong></h1>
 
   <p>
     <em>
-      A modern Minecraft launcher built with <b>Electron</b>, <b>React</b>, and <b>Tailwind CSS</b>.<br />
-      Manage instances, servers, skins, modpacks, and themes — all in one place.
+      A free, modern Minecraft launcher for Windows and Linux.<br />
+      Instances, mods, servers, skins, friends and the Lux Client mod, all in one place.
     </em>
   </p>
 
-  <div style="display: flex; flex-wrap: wrap; gap: 8px; align-items: center;">
-      <a href="https://github.com/Lux-Client/LuxClient/actions/workflows/build-appimage.yml">
-        <img src="https://shieldcn.dev/github/ci/Lux-Client/LuxClient.svg?workflow=build-appimage.yml&label=AppImage&logo=linux&variant=outline" alt="AppImage Build" />
-      </a>
-      <a href="https://github.com/Lux-Client/LuxClient/actions/workflows/build-deb.yml">
-        <img src="https://shieldcn.dev/github/ci/Lux-Client/LuxClient.svg?workflow=build-deb.yml&label=DEB&logo=debian&variant=outline" alt="DEB Build" />
-      </a>
-      <a href="https://github.com/Lux-Client/LuxClient/actions/workflows/build-rpm.yml">
-        <img src="https://shieldcn.dev/github/ci/Lux-Client/LuxClient.svg?workflow=build-rpm.yml&label=RPM&logo=redhat&variant=outline" alt="RPM Build" />
-      </a>
-      <a href="https://github.com/Lux-Client/LuxClient/actions/workflows/build-win.yml">
-        <img src="https://shieldcn.dev/github/ci/Lux-Client/LuxClient.svg?workflow=build-win.yml&label=Windows&logo=windows&variant=outline" alt="Windows Build" />
-      </a>
-      <a href="https://github.com/Lux-Client/LuxClient/actions/workflows/scan.yml">
-        <img src="https://shieldcn.dev/github/ci/Lux-Client/LuxClient.svg?workflow=scan.yml&label=VirusTotal&logo=virustotal&variant=outline" alt="VirusTotal Scan" />
-      </a>
-      <a href="https://github.com/Lux-Client/LuxClient/releases">
-        <img src="https://shieldcn.dev/github/release/Lux-Client/LuxClient.svg?label=Release&variant=outline" alt="Release" />
-      </a>
-  </div>
+  <p>
+    <a href="https://github.com/Lux-Client/Lux-Client/releases/latest"><img src="https://img.shields.io/github/v/release/Lux-Client/Lux-Client?label=Release&color=e66a00" alt="Latest release" /></a>
+    <a href="https://github.com/Lux-Client/Lux-Client/releases"><img src="https://img.shields.io/github/downloads/Lux-Client/Lux-Client/total?label=Downloads&color=e66a00" alt="Downloads" /></a>
+    <a href="LICENSE.md"><img src="https://img.shields.io/badge/License-PolyForm%20Shield%201.0.0-555" alt="License" /></a>
+  </p>
+
+  <p>
+    <a href="https://lux.pluginhub.de"><b>Website & download</b></a>
+    ·
+    <a href="https://lux.pluginhub.de/docs/launcher">Docs</a>
+    ·
+    <a href="https://lux.pluginhub.de/client">Lux Client mod</a>
+    ·
+    <a href="https://lux.pluginhub.de/changelog">Changelog</a>
+  </p>
 
 </div>
 
 ---
 
-## Features
+## Lux Launcher or Lux Client?
 
-### Instance & Modpack Management
-- **Multi-loader launch** — Vanilla, Fabric, Forge, NeoForge, Quilt
-- **Modrinth & CurseForge** — Browse and import modpacks directly from both platforms
-- **Sorting & Grouping** — Sort instances by name, version, or playtime; group by version or loader
-
-### Server Management
-- **Full server lifecycle** — Create, configure, start, and stop Minecraft servers from within the launcher
-- **Server console** — Live console output with log analysis and crash detection
-- **Server software** — Browse and install Paper, Purpur, Fabric, and more
-
-### Tools & Client Mode
-- **Client Mode** — Launch the vanilla client directly with custom configurations
-- **Tools Dashboard** — Built-in utilities (log analyzer, resource pack tools, and more)
-
-### Skin & Cape Viewer
-- **Live 3D preview** — View your skin and cape in 3D using skinview3d
-- **2D previews** — Head and body renders with lighting
-- **Drag-and-drop** — Easily switch skins with file picker or drag-and-drop
-
-### Customization
-- **Theme system** — Full theme marketplace with community-created themes
-- **Custom colors** — Per-component color picking with real-time preview
-- **Command palette** — Quick actions with CMD+K palette
-
-### Extensions
-- **Extension support** — Load community extensions to extend launcher functionality
-- **Extension marketplace** — Browse and install from within the app
-
-### i18n
-- **15 languages** — Fully localized UI with community-maintained translations
+- **Lux Launcher** is the desktop app in this repository.
+- **Lux Client** is our Fabric mod for Minecraft. You play it through the launcher's **Client** tab,
+  or you install the jar yourself in any other launcher. The jars are in
+  [Lux-Mod-Releases](https://github.com/Lux-Client/Lux-Mod-Releases/releases).
 
 ---
 
 ## Screenshots
 
 <div align="center">
-  <img src="resources/screenshots/Img1.png" alt="Screenshot 1" style="border-radius: 8px; margin-bottom: 10px;" />
-  <img src="resources/screenshots/IMg2.png" alt="Screenshot 2" style="border-radius: 8px; margin-bottom: 10px;" />
-  <img src="resources/screenshots/Img3.png" alt="Screenshot 3" style="border-radius: 8px; margin-bottom: 10px;" />
-  <img src="resources/screenshots/Img4.png" alt="Screenshot 4" style="border-radius: 8px; margin-bottom: 10px;" />
+  <img src="resources/screenshots/launcher-home.png" alt="Home page with the last played instance, friends and recent worlds" width="49%" />
+  <img src="resources/screenshots/launcher-client.png" alt="Client tab with one card per Minecraft version" width="49%" />
+  <img src="resources/screenshots/launcher-search.png" alt="Searching mods from Modrinth and CurseForge" width="49%" />
+  <img src="resources/screenshots/launcher-appearance.png" alt="Theme editor with live preview" width="49%" />
 </div>
 
 ---
 
-## Getting Started
+## Features
 
-### For Users
+### Play
+- **All common loaders:** Vanilla, Fabric, Forge, NeoForge and Quilt, each instance separate from the others
+- **Continue playing:** jump straight back into your last world or server from the home page
+- **Client tab:** a ready-made Lux Client instance for every supported Minecraft version, with performance mods included and the mod kept up to date
+- **Clear crash help:** the crash dialog names the cause and offers a matching fix, such as turning off the mod at fault, more memory or the right Java version
 
-#### Quick Install
+### Mods & modpacks
+- **Modrinth & CurseForge:** find and install mods, modpacks, resource packs and shaders inside the launcher
+- **Modpack codes:** share a whole instance with a friend through one short code, including your own mod files
+- **Other launchers:** instances from the Modrinth App and CurseForge show up in your library
+
+### Friends
+- **Friends list:** see who is online and which server they play on, and join them
+- **Chat:** messages, pictures and voice messages, shared with the Lux Client mod in the game
+
+### Lux Cloud
+- **Sync between PCs:** take an instance with its mods and settings to another computer (needs a free Lux account)
+
+### Servers
+- **Run your own server:** create, start and stop Paper, Purpur, Fabric and other servers
+- **Live console:** output, players, statistics, files and settings in one place
+
+### Skins & looks
+- **Skins and capes:** 3D preview, skin library and a skin editor
+- **Themes:** your own colors, fonts and backgrounds, or a theme from the marketplace
+- **Extensions:** add new tabs and functions made by the community
+- **15 languages**
+
+---
+
+## Install
+
+| Platform | How |
+|---|---|
+| **Windows** (x64) | [Download the installer](https://github.com/Lux-Client/Lux-Client/releases/latest/download/Lux-setup.exe) |
+| **Linux** | [AppImage](https://github.com/Lux-Client/Lux-Client/releases/latest/download/Lux-setup.AppImage), [DEB](https://github.com/Lux-Client/Lux-Client/releases/latest/download/Lux-setup.deb) or [RPM](https://github.com/Lux-Client/Lux-Client/releases/latest/download/Lux-setup.rpm) |
+| **macOS** | Currently not supported |
+
+Or from a terminal:
+
 ```bash
-# Linux & macOS
+# Linux
 curl -sSL https://lux.pluginhub.de/install.sh | bash
+```
 
+```powershell
 # Windows (PowerShell)
 iwr https://lux.pluginhub.de/install.ps1 | iex
 ```
 
-Or download the latest installer from the [releases page](https://github.com/Lux-Client/LuxClient/releases).
-
-#### Supported Platforms
-- **Linux** — AppImage, DEB, RPM
-- **Windows** — NSIS installer (x64)
-- **macOS** — DMG (Apple Silicon & Intel)
-
-### For Developers
-
-#### Prerequisites
-- [Node.js](https://nodejs.org/) (latest LTS)
-- npm or yarn
-
-#### Setup
-This repository contains the **frontend** of the launcher (React, `src/`). The Electron
-main process and backend live in a private repository that is included as a Git
-submodule under `backend/`.
-
-Team members with access to the backend:
-```bash
-git clone --recurse-submodules https://github.com/Lux-Client/Lux-Client.git
-cd Lux-Client
-npm install
-npm run dev
-```
-
-Without backend access you can still work on the UI: `npm install`, then `npm run build`,
-`npm run lint` and `npm run typecheck` work on the frontend alone. Pull requests for the
-frontend are welcome.
-
-#### Scripts
-| Command | Description |
-|---|---|
-| `npm run dev` | Start development server with hot reload |
-| `npm run build` | Build the frontend |
-| `npm run lint` | Lint all source files |
-| `npm run typecheck` | Run TypeScript type checking |
-| `npm run dist` | Build for production (platform-specific) |
+The launcher updates itself. You need a Minecraft: Java Edition account to play on online servers.
 
 ---
 
-## Architecture
+## For developers
+
+This repository contains the **frontend** of the launcher (React, `src/`). The Electron main process
+and backend live in a private repository that is included as a Git submodule under `backend/`.
+
+You can work on the UI without access to the backend. You need [Node.js](https://nodejs.org/) 22 or newer:
+
+```bash
+git clone https://github.com/Lux-Client/Lux-Client.git
+cd Lux-Client
+npm install
+npm run build
+```
+
+Team members with backend access clone with `--recurse-submodules` and start the whole app with `npm run dev`.
+
+| Command | Description | Needs `backend/` |
+|---|---|---|
+| `npm run build` | Build the frontend | no |
+| `npm run lint` | Lint all source files | no |
+| `npm run typecheck` | Run TypeScript type checking | no |
+| `npm run dev` | Start the app with hot reload | yes |
+| `npm run dist` | Build the Windows installer | yes |
 
 ```
-backend/               Private submodule: Electron main process, IPC handlers, LuxCloud
 src/                   React frontend (talks to the backend only via window.electronAPI)
-  pages/               Route components (Dashboard, Skins, Settings, ...)
+  pages/               One file per page (Home, Client, Skins, Settings, ...)
   components/          Reusable UI components
   context/             React context providers
   locales/             15 translation files
-  lib/                 Utilities and helpers
+  lib/, utils/         Helpers
+resources/             Icons and screenshots
+backend/               Private submodule: Electron main process
 ```
 
-Built with **Vite** for fast builds, **Framer Motion** for animations, and **Radix UI** primitives for accessibility.
+Built with Electron, React, TypeScript, Vite, Tailwind CSS, Radix UI and Framer Motion. The full list is
+in [TECHSTACK.md](TECHSTACK.md), the design rules are in [STYLEGUIDE.md](STYLEGUIDE.md), and
+[DeepWiki](https://deepwiki.com/Lux-Client/Lux-Client) has a generated overview of the code.
 
----
-
-## Built With
-
-- **Electron** — Desktop runtime
-- **React** — UI framework
-- **Vite** — Build tooling
-- **Tailwind CSS** — Utility-first styling
-- **Framer Motion** — Animations
-- **Radix UI** — Accessible component primitives
-- **skinview3d** — 3D Minecraft skin previews
-- **i18next** — Internationalization (15 locales)
-- **minecraft-launcher-core** — Java process management
-- **electron-updater** — Auto-updates
-
----
-
-## DeepWiki Guide
-
-For a more detailed guide about Lux-Client, you can read our DeepWiki guide!
-
-> Access it at: [deepwiki.com/Lux-Client/Lux-Client](https://deepwiki.com/Lux-Client/Lux-Client)
+Pull requests for the frontend and for translations are welcome.
 
 ---
 
@@ -187,7 +162,11 @@ covered by it.
 
 <p align="center">
   Found a bug or need help?
-  <a href="https://github.com/Lux-Client/LuxClient/issues/new">Open an issue</a>
+  <a href="https://github.com/Lux-Client/Lux-Client/issues/new/choose">Open an issue</a>
   ·
-  <a href="https://github.com/Lux-Client/LuxClient/discussions">Start a discussion</a>
+  <a href="https://github.com/Lux-Client/Lux-Client/discussions">Start a discussion</a>
+</p>
+
+<p align="center">
+  <sub>Not an official Minecraft product. Not approved by or associated with Mojang or Microsoft.</sub>
 </p>
