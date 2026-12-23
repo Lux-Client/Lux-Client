@@ -131,7 +131,8 @@ function Client() {
             if (isPreparedInstance(instance)) setInstallState({ active: true, instanceName: instance.name, progress: 0 });
             const result = await window.electronAPI.launchGame(instance.name);
             if (result?.success) {
-                setRunning((prev) => ({ ...prev, [instance.name]: 'launching' }));
+                // The game may already have reported "running" while this call was still open.
+                setRunning((prev) => (prev[instance.name] === 'running' ? prev : { ...prev, [instance.name]: 'launching' }));
             } else if (!result?.modIssues) {
                 addNotification(t('client_page.errors.play', 'Could not start client: {{error}}', { error: result?.error || 'unknown error' }), 'error');
             }

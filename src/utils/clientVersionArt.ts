@@ -2,15 +2,21 @@ import { useEffect, useState } from 'react';
 
 // Background art for the version cards in the Client tab: Mojang's official update
 // artwork, loaded at runtime from the official launcher patch notes (backend
-// data:get-version-art). Nothing is bundled; offline the cards show a plain gradient.
+// data:get-version-art). Only 1.8.9 has its own picture; offline the cards show a plain gradient.
 
 // Name of the game drop each version belongs to; versions without an entry just show "Minecraft".
 const DROP_NAMES: Record<string, string> = {
+    '1.8.9': 'Bountiful Update',
     '1.20.1': 'Trails & Tales',
     '1.21.1': 'Tricky Trials',
     '1.21.8': 'Chase the Skies',
     '1.21.11': 'Mounts of Mayhem',
     '26.1': 'Tiny Takeover',
+};
+
+// Mojang has no artwork that old in the patch notes: a picture taken in the game with Lux Client.
+const OWN_ART: Record<string, string> = {
+    '1.8.9': './client-art/1.8.9.jpg',
 };
 
 export type ClientVersionGroup = { key: string; versions: string[] };
@@ -44,6 +50,7 @@ export const getClientVersionArt = (group: ClientVersionGroup, art: VersionArtMa
     for (const version of [...group.versions, group.key]) {
         if (art[version]?.image) return art[version].image;
     }
+    if (OWN_ART[group.key]) return OWN_ART[group.key];
     const [major, minor] = group.key.split('.');
     const sameMinor = Object.keys(art)
         .filter((version) => version.split('.')[0] === major && version.split('.')[1] === minor)

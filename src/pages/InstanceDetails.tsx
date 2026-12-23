@@ -25,7 +25,7 @@ import { useLuxSync } from '../context/LuxSyncContext';
 import { ArrowLeft, Lock, Plus } from 'lucide-react';
 import { isIncludedClientMod } from '../config/clientDefaults';
 import { isPreparedInstance } from '../utils/clientProfiles';
-import { installLuxClientMod, isLuxModFileName, isLuxModSupported, useLuxModVersions } from '../utils/luxMod';
+import { installLuxClientMod, isLuxModFileName, isLuxModSupported, modrinthLoaderOf, useLuxModVersions } from '../utils/luxMod';
 import LaunchTimeChip from '../components/LaunchTimeChip';
 import { useImageAccent, accentStyle } from '../utils/imageAccent';
 
@@ -2762,7 +2762,7 @@ function InstanceDetails({ instance, onBack, runningInstances, onInstanceUpdate,
                                 ) : (
                                     <div className="space-y-2">
                                         {projectVersions.map(version => {
-                                            const isCompatible = version.game_versions?.includes(instance.version) && version.loaders?.some(l => l.toLowerCase() === instance.loader?.toLowerCase());
+                                            const isCompatible = version.game_versions?.includes(instance.version) && version.loaders?.some(l => l.toLowerCase() === modrinthLoaderOf(instance));
                                             return (
                                                 <div key={version.id} className={`p-4 rounded-xl border flex items-center gap-4 ${isCompatible ? 'bg-card border-primary/30' : 'bg-card border-border'}`}>
                                                     <div className="flex-1 min-w-0">

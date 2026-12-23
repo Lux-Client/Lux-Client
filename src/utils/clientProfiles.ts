@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { resolveClientAutoInstallModIds } from '../config/clientDefaults';
 import { filterInstancesForMode, getOpenClientCreateOptions } from './instanceTypes';
-import { installLuxClientMod, loadLuxModInfo } from './luxMod';
+import { ORNITHE_VERSIONS, installLuxClientMod, loadLuxModInfo } from './luxMod';
 
 // The Client tab has one ready-made instance per Lux version. It is created with Lux Client and
 // the performance mods as soon as someone opens it; the game itself (status "prepared" until
@@ -24,7 +24,7 @@ export const loadClientVersions = async (): Promise<string[]> => {
 
     // Offline there is no Fabric list; the versions Lux Client exists for are still known.
     if (fabricVersions.length === 0) return luxInfo.versions;
-    const withLux = fabricVersions.filter((version) => luxInfo.versions.includes(version));
+    const withLux = [...fabricVersions, ...ORNITHE_VERSIONS].filter((version) => luxInfo.versions.includes(version));
     return withLux.length > 0 ? withLux : fabricVersions.slice(0, MAX_VERSIONS_WITHOUT_LUX_LIST);
 };
 

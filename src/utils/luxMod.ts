@@ -3,7 +3,18 @@ import { useEffect, useState } from 'react';
 // The Lux Client mod is published as release jars on Lux-Client/Lux-Mod-Releases.
 // The backend reads those releases; this list is only used until it answers
 // or when GitHub cannot be reached.
-export const LUX_MOD_FALLBACK_VERSIONS = ['26.3', '26.2', '26.1.2', '26.1.1', '26.1', '1.21.11', '1.21.8', '1.21.1', '1.20.1'];
+export const LUX_MOD_FALLBACK_VERSIONS = ['26.3', '26.2', '26.1.2', '26.1.1', '26.1', '1.21.11', '1.21.8', '1.21.1', '1.20.1', '1.8.9'];
+// Fabric itself starts at 1.14. For 1.8.9 the backend sets up Fabric Loader with the mappings
+// from Ornithe (backend/utils/ornithe.js), so Fabric's own version list does not know it.
+export const ORNITHE_VERSIONS = ['1.8.9'];
+export const isOrnitheVersion = (mcVersion: unknown) => ORNITHE_VERSIONS.includes(String(mcVersion || '').trim());
+
+// Loader name Modrinth uses for the mods that run in this instance.
+export const modrinthLoaderOf = (instance: any) => {
+    const loader = String(instance?.loader || '').trim().toLowerCase();
+    return loader === 'fabric' && isOrnitheVersion(instance?.version) ? 'ornithe' : loader;
+};
+
 export const LUX_MOD_LOADERS = ['fabric'];
 export const FABRIC_API_PROJECT_ID = 'P7dR8mSH';
 
@@ -64,6 +75,8 @@ export const useLuxModVersions = () => {
 // Fabric mods almost always need Fabric API; make sure it is there so the
 // Lux Client mod does not crash on start.
 const ensureFabricApi = async (instanceName: string, mcVersion: string) => {
+    // There is no Fabric API for 1.8.9 and Lux Client does not need it there.
+    if (isOrnitheVersion(mcVersion)) return;
     try {
         const modsRes = await window.electronAPI.getMods(instanceName);
         const mods = Array.isArray(modsRes?.mods) ? modsRes.mods : [];
