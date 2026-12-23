@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 // The Lux Client mod is published as release jars on Lux-Client/Lux-Mod-Releases.
 // The backend reads those releases; this list is only used until it answers
 // or when GitHub cannot be reached.
-export const LUX_MOD_FALLBACK_VERSIONS = ['26.3', '26.2', '26.1.2', '26.1.1', '26.1', '1.21.11', '1.21.8', '1.21.1', '1.20.1', '1.8.9'];
+export const LUX_MOD_FALLBACK_VERSIONS = ['26.4.1', '26.4', '26.3', '26.2', '26.1.2', '26.1.1', '26.1', '1.21.11', '1.21.8', '1.21.1', '1.20.1', '1.8.9'];
 // Fabric itself starts at 1.14. For 1.8.9 the backend sets up Fabric Loader with the mappings
 // from Ornithe (backend/utils/ornithe.js), so Fabric's own version list does not know it.
 export const ORNITHE_VERSIONS = ['1.8.9'];
