@@ -1,0 +1,4 @@
+Reaction pictures: Noto Emoji v2.048, Copyright Google LLC
+https://github.com/googlefonts/noto-emoji
+Licensed under the Apache License, Version 2.0: https://www.apache.org/licenses/LICENSE-2.0
+Unchanged except for the file names.

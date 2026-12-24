@@ -2,12 +2,14 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useTranslation } from 'react-i18next';
 import {
     Ban, BellOff, Bell, Check, CheckCheck, Flag, ImagePlus, Loader2, LogIn, MessageSquare, Mic, MoreHorizontal, Pause, Pencil,
-    Play, Search, Send, Settings, Trash2, UserMinus, UserPlus, User, X, ArrowLeft, Server
+    Play, Reply, Search, Send, Settings, SmilePlus, Trash2, UserMinus, UserPlus, User, X, ArrowLeft, Server
 } from 'lucide-react';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '../ui/dialog';
 import {
     DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger
 } from '../ui/dropdown-menu';
+import { ContextMenu, ContextMenuContent, ContextMenuItem, ContextMenuSeparator, ContextMenuTrigger } from '../ui/context-menu';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
 import { Switch } from '../ui/switch';
 import ConfirmationModal from '../ConfirmationModal';
@@ -77,6 +79,19 @@ export function friendStatus(f: Friend): PresenceStatus {
 
 type ChatImage = { id: string; w: number; h: number; tw: number; th: number };
 type VoiceInfo = { id: string; ms: number; wave: number[] };
+type Reaction = { emoji: string; count: number; mine: boolean };
+/** What a reply shows of the message it answers (deleted: the original is gone). */
+type Quote = {
+    id: number;
+    deleted?: boolean;
+    mine?: boolean;
+    kind?: 'text' | 'image' | 'voice' | 'invite';
+    text?: string;
+    /** first picture and how many there are */
+    image?: string;
+    images?: number;
+    ms?: number;
+};
 type ChatMessage = {
     id: number;
     mine: boolean;
@@ -91,7 +106,12 @@ type ChatMessage = {
     server?: string | null;
     address?: string | null;
     active?: boolean;
+    reactions?: Reaction[];
+    reply?: Quote;
 };
+
+/** Same ids as on the server and in the mod; pictures in public/assets/reactions. */
+const REACTIONS = ['up', 'down', 'heart', 'laugh', 'wow', 'sad', 'angry', 'party', 'fire', 'eyes', 'check', 'cross', 'pray', 'skull', 'cool', 'wave'];
 
 const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -689,6 +709,79 @@ function ReportDialog({ friend, onClose, onDone }: { friend: Person | null; onCl
     );
 }
 
+function ReactionImage({ emoji, size = 20 }: { emoji: string; size?: number }) {
+    return <img src={`./assets/reactions/${emoji}.png`} alt="" width={size} height={size} draggable={false} />;
+}
+
+/** All reactions to choose from; the own ones are marked. */
+function ReactionPicker({ message, onPick }: { message: ChatMessage; onPick: (emoji: string) => void }) {
+    return (
+        <div className="grid grid-cols-8 gap-0.5 p-1">
+            {REACTIONS.map((emoji) => {
+                const mine = message.reactions?.some((r) => r.emoji === emoji && r.mine);
+                return (
+                    <button key={emoji} type="button" aria-label={emoji} aria-pressed={!!mine} onClick={() => onPick(emoji)}
+                        className={`rounded-md p-1.5 transition-transform hover:scale-125 ${mine ? 'bg-primary/25' : ''}`}>
+                        <ReactionImage emoji={emoji} size={22} />
+                    </button>
+                );
+            })}
+        </div>
+    );
+}
+
+/** The same choice inside the right-click menu (menu items, so keyboard and closing work). */
+function ReactionPickerItems({ message, onPick }: { message: ChatMessage; onPick: (emoji: string) => void }) {
+    return (
+        <div className="grid grid-cols-8 gap-0.5">
+            {REACTIONS.map((emoji) => {
+                const mine = message.reactions?.some((r) => r.emoji === emoji && r.mine);
+                return (
+                    <ContextMenuItem key={emoji} aria-label={emoji} onSelect={() => onPick(emoji)}
+                        className={`justify-center p-1.5 ${mine ? 'bg-primary/25' : ''}`}>
+                        <ReactionImage emoji={emoji} size={22} />
+                    </ContextMenuItem>
+                );
+            })}
+        </div>
+    );
+}
+
+/** The quote as one line: text, "Picture", "Voice message 0:05", "Invite to ...". */
+function useQuoteText() {
+    const { t } = useTranslation();
+    return useCallback((q: Quote) => {
+        if (q.deleted) return t('friends.quote_deleted', 'Message was deleted');
+        if (q.kind === 'voice') return `${t('friends.quote_voice', 'Voice message')} ${formatDuration(q.ms || 0)}`;
+        if (q.kind === 'invite') return t('friends.invite', 'Einladung auf {{server}}', { server: q.text || '?' });
+        if (q.kind === 'image') return q.text || ((q.images || 1) > 1 ? t('friends.quote_images', '{{count}} pictures', { count: q.images }) : t('friends.quote_image', 'Picture'));
+        return q.text || '';
+    }, [t]);
+}
+
+/** A chat message as a quote (for the bar above the input, before the server has answered). */
+function quoteOf(m: ChatMessage): Quote {
+    if (m.kind === 'invite') return { id: m.id, mine: m.mine, kind: 'invite', text: m.server || m.address || '' };
+    if (m.voice) return { id: m.id, mine: m.mine, kind: 'voice', ms: m.voice.ms };
+    if (m.images?.length) return { id: m.id, mine: m.mine, kind: 'image', text: m.caption, image: m.images[0].id, images: m.images.length };
+    return { id: m.id, mine: m.mine, kind: 'text', text: m.text };
+}
+
+function QuoteThumb({ id }: { id: string }) {
+    const [url, setUrl] = useState<string | null>(null);
+    useEffect(() => {
+        let alive = true;
+        window.electronAPI.getFriendImage?.(id, 'thumb').then((r) => {
+            if (alive && r?.success && typeof r.url === 'string' && r.url.startsWith('data:image/webp;base64,')) setUrl(r.url);
+        }).catch(() => {});
+        return () => { alive = false; };
+    }, [id]);
+    return url ? <img src={url} alt="" className="h-8 w-8 shrink-0 rounded object-cover" draggable={false} /> : null;
+}
+
+/** Everything of a message that can change after it was sent (to notice changes in a full reload). */
+const changeKey = (m: ChatMessage) => JSON.stringify([m.id, m.edited || 0, m.reactions || [], m.reply || null]);
+
 function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance, onReport }: {
     friend: Friend;
     maxImages: number;
@@ -712,6 +805,12 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
     const [readUpTo, setReadUpTo] = useState(0);
     const [editing, setEditing] = useState<ChatMessage | null>(null);
     const [deleting, setDeleting] = useState<ChatMessage | null>(null);
+    const [replying, setReplying] = useState<ChatMessage | null>(null);
+    /** message a click on a quote jumped to (lights up shortly) */
+    const [jumped, setJumped] = useState<number | null>(null);
+    /** message whose reaction button (next to the bubble) is open */
+    const [picking, setPicking] = useState<number | null>(null);
+    const quoteText = useQuoteText();
     const [recording, setRecording] = useState<{ ms: number; level: number } | null>(null);
     const recorder = useRef<Recorder | null>(null);
     const listRef = useRef<HTMLDivElement>(null);
@@ -773,7 +872,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
             const older = prev.filter((m) => m.id < oldest);
             const newer = prev.filter((m) => m.id > newest);
             const next = [...older, ...page, ...newer];
-            const same = next.length === prev.length && next.every((m, i) => m.id === prev[i].id && (m.edited || 0) === (prev[i].edited || 0));
+            const same = next.length === prev.length && next.every((m, i) => changeKey(m) === changeKey(prev[i]));
             return same ? prev : next;
         });
     }, [friend.uuid]);
@@ -782,6 +881,8 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         setMessages(null);
         setTyping(false);
         setEditing(null);
+        setReplying(null);
+        setPicking(null);
         cursor.current = 0;
         stickToBottom.current = true;
         load().then(() => poll());
@@ -801,7 +902,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
     useEffect(() => {
         const el = listRef.current;
         if (el && stickToBottom.current) el.scrollTop = el.scrollHeight;
-    }, [messages, typing]);
+    }, [messages, typing, replying]);
 
     const pendingRef = useRef<Pending[]>([]);
     pendingRef.current = pending;
@@ -859,7 +960,43 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         }
     };
 
+    // The message being answered was deleted meanwhile: end the reply.
+    useEffect(() => {
+        if (replying && messages && !messages.some((m) => m.id === replying.id)) setReplying(null);
+    }, [messages, replying]);
+
+    const startReply = (m: ChatMessage) => {
+        if (editing) cancelEdit();
+        setReplying(m);
+        setTimeout(() => inputRef.current?.focus(), 0);
+    };
+
+    const react = async (m: ChatMessage, emoji: string) => {
+        setPicking(null);
+        const on = !m.reactions?.some((r) => r.emoji === emoji && r.mine);
+        const res = await window.electronAPI.reactFriendMessage?.(m.id, emoji, on);
+        if (!res?.success) {
+            addNotification(errorText(t, res), 'error');
+            return;
+        }
+        const updated = res.message as ChatMessage | null;
+        if (updated) setMessages((prev) => (prev || []).map((x) => (x.id === updated.id ? updated : x)));
+    };
+
+    const jumpTo = (id: number) => {
+        const el = listRef.current?.querySelector(`[data-message="${id}"]`);
+        if (!el) {
+            addNotification(t('friends.quote_older', 'The message is further up - load older messages first.'), 'info');
+            return;
+        }
+        stickToBottom.current = false;
+        el.scrollIntoView({ block: 'center', behavior: 'smooth' });
+        setJumped(id);
+        setTimeout(() => setJumped((cur) => (cur === id ? null : cur)), 1500);
+    };
+
     const startEdit = (m: ChatMessage) => {
+        setReplying(null);
         setEditing(m);
         setText((m.images?.length ? m.caption : m.text) || '');
         setTimeout(() => inputRef.current?.focus(), 0);
@@ -897,7 +1034,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         setSending(true);
         try {
             const images = await Promise.all(pending.map(async (p) => new Uint8Array(await p.file.arrayBuffer())));
-            const res = await window.electronAPI.sendFriendMessage?.(friend.uuid, body, images);
+            const res = await window.electronAPI.sendFriendMessage?.(friend.uuid, body, images, replying?.id);
             if (!res?.success) {
                 addNotification(errorText(t, res), 'error');
                 return;
@@ -905,6 +1042,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
             pending.forEach((p) => URL.revokeObjectURL(p.preview));
             setPending([]);
             setText('');
+            setReplying(null);
             lastTyping.current = 0;
             stickToBottom.current = true;
             if (res.message) setMessages((prev) => [...(prev || []), res.message as ChatMessage]);
@@ -962,11 +1100,12 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
         }
         setSending(true);
         try {
-            const res = await window.electronAPI.sendFriendVoice?.(friend.uuid, data);
+            const res = await window.electronAPI.sendFriendVoice?.(friend.uuid, data, replying?.id);
             if (!res?.success) {
                 addNotification(errorText(t, res), 'error');
                 return;
             }
+            setReplying(null);
             stickToBottom.current = true;
             if (res.message) setMessages((prev) => [...(prev || []), res.message as ChatMessage]);
         } finally {
@@ -979,6 +1118,25 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
 
     const canEdit = (m: ChatMessage) => m.mine && m.kind === 'text' && !m.voice;
     const canDelete = (m: ChatMessage) => m.mine && m.kind === 'text';
+
+    /** Shown next to the bubble while the mouse is on the message. */
+    const messageButtons = (m: ChatMessage) => (
+        <span className={`flex shrink-0 opacity-0 transition-opacity group-hover:opacity-100 focus-within:opacity-100 ${picking === m.id ? 'opacity-100' : ''}`}>
+            <Popover open={picking === m.id} onOpenChange={(o) => setPicking(o ? m.id : null)}>
+                <PopoverTrigger asChild>
+                    <button type="button" title={t('friends.react', 'Add reaction')} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+                        <SmilePlus className="h-4 w-4" />
+                    </button>
+                </PopoverTrigger>
+                <PopoverContent side="top" className="z-[160] w-auto p-0">
+                    <ReactionPicker message={m} onPick={(emoji) => react(m, emoji)} />
+                </PopoverContent>
+            </Popover>
+            <button type="button" title={t('friends.reply', 'Reply')} onClick={() => startReply(m)} className="rounded p-1 text-muted-foreground hover:bg-accent hover:text-foreground">
+                <Reply className="h-4 w-4" />
+            </button>
+        </span>
+    );
 
     return (
         <div
@@ -1028,7 +1186,9 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                     return (
                         <React.Fragment key={m.id}>
                             {newDay && <DaySeparator at={m.at} />}
-                            <div className={`group mb-2 flex items-center gap-1 animate-in fade-in-0 slide-in-from-bottom-1 duration-200 ${m.mine ? 'justify-end' : 'justify-start'}`}>
+                            <ContextMenu>
+                            <ContextMenuTrigger asChild>
+                            <div data-message={m.id} className={`group mb-2 flex items-center gap-1 rounded-lg transition-colors duration-500 animate-in fade-in-0 slide-in-from-bottom-1 ${m.mine ? 'justify-end' : 'justify-start'} ${jumped === m.id || replying?.id === m.id ? 'bg-primary/15' : ''}`}>
                                 {m.mine && (canEdit(m) || canDelete(m)) && (
                                     <DropdownMenu>
                                         <DropdownMenuTrigger asChild>
@@ -1042,7 +1202,19 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                                         </DropdownMenuContent>
                                     </DropdownMenu>
                                 )}
-                                <div className={`max-w-[75%] rounded-lg px-3 py-2 text-sm transition-shadow ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'} ${editing?.id === m.id ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : ''}`}>
+                                {m.mine && messageButtons(m)}
+                                <div className={`flex max-w-[75%] flex-col ${m.mine ? 'items-end' : 'items-start'}`}>
+                                <div className={`max-w-full rounded-lg px-3 py-2 text-sm transition-shadow ${m.mine ? 'bg-primary text-primary-foreground' : 'bg-muted text-foreground'} ${editing?.id === m.id ? 'ring-2 ring-ring ring-offset-1 ring-offset-background' : ''}`}>
+                                    {m.reply && (
+                                        <button type="button" disabled={m.reply.deleted} onClick={() => jumpTo(m.reply!.id)}
+                                            className={`mb-1.5 flex w-full min-w-0 items-center gap-2 rounded border-l-2 px-2 py-1 text-left text-xs transition-opacity enabled:hover:opacity-80 ${m.mine ? 'border-primary-foreground/60 bg-black/10' : 'border-primary bg-background/60'}`}>
+                                            {m.reply.image && <QuoteThumb id={m.reply.image} />}
+                                            <span className="min-w-0 flex-1">
+                                                {!m.reply.deleted && <span className="block truncate font-semibold">{m.reply.mine ? t('friends.you', 'You') : friend.name}</span>}
+                                                <span className={`line-clamp-2 break-words opacity-80 ${m.reply.deleted ? 'italic' : ''}`}>{quoteText(m.reply)}</span>
+                                            </span>
+                                        </button>
+                                    )}
                                     {m.kind === 'invite' ? (
                                         <div className="flex items-center gap-2">
                                             <Server className="h-4 w-4 shrink-0" />
@@ -1071,7 +1243,29 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                                             : <Check className="h-3.5 w-3.5" aria-label={t('friends.sent', 'Sent')} />)}
                                     </p>
                                 </div>
+                                {!!m.reactions?.length && (
+                                    <div className="mt-1 flex flex-wrap gap-1">
+                                        {m.reactions.map((r) => (
+                                            <button key={r.emoji} type="button" onClick={() => react(m, r.emoji)}
+                                                title={[r.mine ? t('friends.you', 'You') : null, r.count > (r.mine ? 1 : 0) ? friend.name : null].filter(Boolean).join(', ')}
+                                                className={`flex items-center gap-1 rounded-full border px-1.5 py-0.5 text-[11px] tabular-nums transition-colors animate-in zoom-in-75 ${r.mine ? 'border-primary bg-primary/20 text-foreground' : 'border-border bg-muted text-muted-foreground hover:border-muted-foreground'}`}>
+                                                <ReactionImage emoji={r.emoji} size={16} />{r.count}
+                                            </button>
+                                        ))}
+                                    </div>
+                                )}
+                                </div>
+                                {!m.mine && messageButtons(m)}
                             </div>
+                            </ContextMenuTrigger>
+                            <ContextMenuContent className="z-[160]" onCloseAutoFocus={(e) => e.preventDefault()}>
+                                <ReactionPickerItems message={m} onPick={(emoji) => react(m, emoji)} />
+                                <ContextMenuSeparator />
+                                <ContextMenuItem onSelect={() => startReply(m)}><Reply />{t('friends.reply', 'Reply')}</ContextMenuItem>
+                                {canEdit(m) && <ContextMenuItem onSelect={() => startEdit(m)}><Pencil />{t('friends.edit', 'Edit')}</ContextMenuItem>}
+                                {canDelete(m) && <ContextMenuItem className="text-destructive" onSelect={() => setDeleting(m)}><Trash2 />{t('friends.delete', 'Delete')}</ContextMenuItem>}
+                            </ContextMenuContent>
+                            </ContextMenu>
                         </React.Fragment>
                     );
                 })}
@@ -1093,6 +1287,17 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                             <button type="button" className="absolute right-0.5 top-0.5 rounded bg-black/60 p-0.5 text-white" onClick={() => removePending(i)}><X className="h-3 w-3" /></button>
                         </div>
                     ))}
+                </div>
+            )}
+            {replying && !editing && (
+                <div className="flex items-center gap-2 border-t border-border bg-muted/40 px-4 py-2 text-xs animate-in fade-in-0 slide-in-from-bottom-1">
+                    <Reply className="h-3.5 w-3.5 shrink-0 text-primary" />
+                    {replying.images?.[0] && <QuoteThumb id={replying.images[0].id} />}
+                    <span className="min-w-0 flex-1 truncate">
+                        <span className="font-semibold">{replying.mine ? t('friends.replying_self', 'Replying to yourself') : t('friends.replying_to', 'Replying to {{name}}', { name: friend.name })}: </span>
+                        <span className="text-muted-foreground">{quoteText(quoteOf(replying))}</span>
+                    </span>
+                    <button type="button" title={t('friends.reply_cancel', 'Do not reply')} className="rounded p-0.5 text-muted-foreground hover:bg-accent hover:text-foreground" onClick={() => setReplying(null)}><X className="h-4 w-4" /></button>
                 </div>
             )}
             {editing && (
@@ -1143,6 +1348,7 @@ function FriendChat({ friend, maxImages, onBack, onProfile, onJoin, joinInstance
                         onKeyDown={(e) => {
                             if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); send(); }
                             else if (e.key === 'Escape' && editing) { e.preventDefault(); e.stopPropagation(); cancelEdit(); }
+                            else if (e.key === 'Escape' && replying) { e.preventDefault(); e.stopPropagation(); setReplying(null); }
                             else if (e.key === 'ArrowUp' && !text && !editing) {
                                 const last = [...(messages || [])].reverse().find(canEdit);
                                 if (last) { e.preventDefault(); startEdit(last); }

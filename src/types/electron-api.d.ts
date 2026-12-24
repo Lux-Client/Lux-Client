@@ -72,15 +72,16 @@ interface ElectronAPI {
   getFriendSettings?: () => Promise<{ success: boolean; settings?: FriendSettings; error?: string; detail?: string | null }>;
   setFriendSettings?: (patch: Partial<FriendSettings>) => Promise<{ success: boolean; settings?: FriendSettings; error?: string; detail?: string | null }>;
   getFriendMessages?: (uuid: string, before?: number) => Promise<{ success: boolean; messages?: any[]; more?: boolean; error?: string; detail?: string | null }>;
-  sendFriendMessage?: (uuid: string, text: string, images: Uint8Array[]) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
+  sendFriendMessage?: (uuid: string, text: string, images: Uint8Array[], replyTo?: number) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
   getFriendImage?: (id: string, size?: 'thumb' | 'full') => Promise<{ success: boolean; url?: string; error?: string }>;
   editFriendMessage?: (id: number, text: string) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
+  reactFriendMessage?: (id: number, emoji: string, on: boolean) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
   deleteFriendMessage?: (id: number) => Promise<{ success: boolean; error?: string; detail?: string | null }>;
   getFriendChatState?: (uuid: string, state?: { after?: number; changes?: number; seen?: boolean }) => Promise<{
     success: boolean; now?: number; messages?: any[]; edited?: any[]; deleted?: number[]; typing?: boolean; readUpTo?: number; error?: string; detail?: string | null;
   }>;
   friendTyping?: (uuid: string) => Promise<{ success: boolean }>;
-  sendFriendVoice?: (uuid: string, data: Uint8Array) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
+  sendFriendVoice?: (uuid: string, data: Uint8Array, replyTo?: number) => Promise<{ success: boolean; message?: any; error?: string; detail?: string | null }>;
   getFriendVoice?: (id: string) => Promise<{ success: boolean; data?: Uint8Array; error?: string }>;
   reportFriend?: (uuid: string, reason: 'spam' | 'harassment' | 'inappropriate' | 'scam' | 'other', details: string, block: boolean) => Promise<{ success: boolean; error?: string; detail?: string | null }>;
   uploadCrashLog: (instanceName: string) => Promise<any>;

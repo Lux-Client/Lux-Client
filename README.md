@@ -66,7 +66,7 @@
 
 ### Friends
 - **Friends list:** see who is online and which server they play on, and join them
-- **Chat:** messages, pictures and voice messages, shared with the Lux Client mod in the game
+- **Chat:** messages, pictures and voice messages with emoji reactions and replies, shared with the Lux Client mod in the game
 
 ### Lux Cloud
 - **Sync between PCs:** take an instance with its mods and settings to another computer (needs a free Lux account)
